@@ -12,6 +12,7 @@ import { contaUso } from "./uso.js";
 import { ICONA, nonLetto, punto } from "./comuni.js";
 import { tettoDi } from "./tetti.js";
 import { dataBreve, leggiCentro, mesi, misure, righe, segni, spessori } from "./linee-logica.js";
+import { apriMenuCentro } from "./menusessione.js";
 import { Rami } from "./rami.js";
 import { ICONA_MISURA, PALLINO, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
@@ -30,6 +31,9 @@ export class Linee {
     this.centro = null;
     this.errore = false;
     this.rifatti = 0;      // quando è partito l'ultimo rifacimento dei dati
+    this.corre = 0;        // quando è partito quello in corso, 0 se non ce n'è
+    this.ancora = false;   // un comando arrivato mentre correva: alla fine si rifà
+    this.visto = this.segno();
     this.scorri = ScrollHandle.new();
     this.aperti = new Set();   // i progetti coi sottoprogetti in vista
     this.rami = new Rami(this);
@@ -37,35 +41,72 @@ export class Linee {
 
   attiva() { return this.ci && shared("arturo.casa.vista") === "linee"; }
 
+  // Cosa cambia i dati da fuori: un todo scritto, un progetto rinominato, unito o eliminato. Lo guarda casa.js a ogni
+  // disegno; se la schermata è nascosta vale quando torna in vista.
+  segno() {
+    const nomi = (shared("arturo.casa.progetti") ?? []).map((p) => `${p.chiave}=${p.titolo}`).sort().join();
+    return [shared("arturo.scritto"), shared("arturo.rinomina.fatto")?.quando, shared("arturo.centro.nome"), nomi].join("|");
+  }
+
+  // Dopo un comando i dati si rifanno subito: durano tre secondi, e intanto la riga toccata è spenta (rami.js).
+  segui(cx) {
+    const s = this.segno();
+    if (s === this.visto) return;
+    const scritto = s.split("|")[0] !== this.visto.split("|")[0];
+    this.visto = s;
+    if (!this.attiva()) { this.vecchi = true; return; }
+    if (scritto) this.rami.scritto();
+    cx.spawn((cx) => this.rifai(cx, true));
+  }
+
   // Dove stanno i dati, una volta; poi il file, e i dati nuovi se quelli letti sono vecchi.
   apri(cx) {
     cx.spawn(async (cx) => {
-      const dir = `${await casaClaude()}/pm/progetti/centro`;
-      const ci = await esiste(`${dir}/dati.py`);
+      this.dir = `${await casaClaude()}/pm/progetti/centro`;
+      const ci = await esiste(`${this.dir}/dati.py`);
       if (ci !== this.ci) { this.ci = ci; cx.notify(); }
       if (!this.attiva()) return;
       await this.leggi(cx);
       const eta = this.centro ? Date.now() - new Date(this.centro.letto.replace(" ", "T")).getTime() : Infinity;
-      if (eta > VECCHI_MS) await this.rifai(dir, cx);
+      if (this.vecchi || eta > VECCHI_MS) await this.rifai(cx, this.vecchi);
     });
   }
 
   async leggi(cx) {
     try {
       const d = leggiCentro(await readTextFile(`${await casaClaude()}/cache/centro-dati.json`));
-      if (d) { this.centro = d; this.errore = false; }
+      if (d) {
+        // un progetto può cambiare ritmo, e quindi posto: il cursore resta sul suo
+        const k = this.centro && this.elenco(this.casa.filtro)[this.casa.at]?.k;
+        this.centro = d;
+        this.errore = false;
+        const at = k ? this.elenco(this.casa.filtro).findIndex((p) => p.k === k) : -1;
+        if (at >= 0) this.casa.at = at;
+      }
     } catch (e) { this.errore = !this.centro; annota("linee", e); }
     cx.notify();
   }
 
-  async rifai(dir, cx, adesso = false) {
-    if (Date.now() - this.rifatti < tettoDi("centro") && !adesso) return;
-    this.rifatti = Date.now();
+  // `adesso`: dopo un comando, senza la copia di pochi minuti fa. Uno alla volta; un'interruzione non lo ferma per sempre.
+  async rifai(cx, adesso = false) {
+    const max = tettoDi("centro");
+    if (Date.now() - this.corre < max) { this.ancora ||= adesso; return; }
+    if (Date.now() - this.rifatti < max && !adesso) return;
     try {
-      const r = await exec((await config()).python, [`${dir}/dati.py`, ...(adesso ? ["--adesso"] : [])], { timeout: tettoDi("centro") });
-      if (r.code !== 0) throw new Error(r.stderr || `codice ${r.code}`);
+      do {
+        this.ancora = false;
+        this.corre = this.rifatti = Date.now();
+        cx.notify();
+        const r = await exec((await config()).python, [`${this.dir}/dati.py`, ...(adesso ? ["--adesso"] : [])], { timeout: max });
+        if (r.code !== 0) throw new Error(r.stderr || `codice ${r.code}`);
+        adesso = true;
+      } while (this.ancora);
+      this.vecchi = false;
       await this.leggi(cx);
-    } catch (e) { this.errore = !this.centro; annota("linee", e); cx.notify(); }
+      this.rami.riletto();
+    } catch (e) { this.errore = !this.centro; annota("linee", e); }
+    this.corre = 0;
+    cx.notify();
   }
 
   interruttore(t) {
@@ -190,6 +231,7 @@ export class Linee {
     return h_flex().id(`li-${p.k}`).flex_none().h(h).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(sotto, (el) => el.bg(t.selected)).when(!sotto, (el) => el.hover((st) => st.bg(t.hover)))
       .on_click((_e, cx) => this.entra(p.k, cx))
+      .on_mouse_down("right", (_e, cx) => { usoLinee("menu"); apriMenuCentro(p); cx.stop_propagation(); })
       .child(h_flex().flex_none().w(m.nome).h_full().px(SPAZIO.m).gap(SPAZIO.m).items_center()
         // un sottoprogetto non ha uno stato suo: al posto del pallino c'è il rientro
         .child(p.padre ? div().flex_none().w(PALLINO + SPAZIO.xl) : punto(t[p.segno], PALLINO))

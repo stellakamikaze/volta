@@ -17,6 +17,9 @@ export const comandoConversazione = (slug) => `arturo.conversazione-${slug}`;
 // mostrato, scritto con codifica() di sessioni.js, perché il nome di un comando non porta spazi né accenti.
 export const comandoTodo = (slug, id, hex) => `arturo.lavoratodo-${slug}-${id}-${hex}`;
 
+// Lo stesso per un todo già in corso: porta alla sessione che ci lavora, o la riapre (vista dei progetti, #8087).
+export const comandoVaiTodo = (slug, id, hex) => `arturo.vaitodo-${slug}-${id}-${hex}`;
+
 // Il comando che esegue una richiesta di "Cosa posso chiedere".
 export const comandoSuggerimento = (id) => `arturo.suggerimento-${id}`;
 
@@ -36,6 +39,8 @@ export function instrada(c) {
   // "lavoratodo-<slug>-<id>-<esadecimale>": Claude parte su quel todo, come col pulsante Lavoraci (#6981).
   const lt0 = /^lavoratodo-([a-z0-9][a-z0-9-]*)-(\d+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (lt0) return { verbo: "lavora-todo", arg: { slug: lt0[1], id: Number(lt0[2]), hex: lt0[3] }, lungo: true };
+  const vt = /^vaitodo-([a-z0-9][a-z0-9-]*)-(\d+)-((?:[0-9a-f]{4})+)$/.exec(c);
+  if (vt) return { verbo: "vai-todo", arg: { slug: vt[1], id: Number(vt[2]), hex: vt[3] }, lungo: true };
   // "compito": ⌘N, il dialogo del compito nuovo (compito.js, #6186). "compito-<progetto>-<esadecimale>" e
   // "compitoapri-…": il compito scritto, col progetto scelto (comandoCompito di compito-logica.js); l'argomento è il
   // comando intero, che la barra legge con leggiCompito.
@@ -120,9 +125,9 @@ export function instrada(c) {
   if (c === "volta-gruppi-macchina" || c === "volta-gruppi-progetto") return { verbo: "gruppi", arg: dopo("volta-gruppi-"), lungo: false };
   // "volta-vista", "volta-vista-reparti", "volta-vista-sessioni": cosa mostra la colonna (#7957); il primo la gira.
   if (/^volta-vista(-reparti|-sessioni)?$/.test(c)) return { verbo: "vista", arg: c === "volta-vista" ? null : dopo("volta-vista-"), lungo: false };
-  // "reparto-nuovo-<titolo>", "reparto-rinomina-<id>[-<titolo>]" e "reparto-elimina-<id>": i gesti sui reparti, dal menu e
+  // "reparto-nuovo-<titolo>", "reparto-rinomina-<id>[-<titolo>]" e "reparto-elimina-<id>", "reparto-sposta-<id>-<progetto>": i gesti sui reparti, dal menu e
   // dal dialogo di repartomenu.js (#7957). Id e titolo in esadecimale: li legge leggiComandoReparto, sull'intero comando.
-  if (/^reparto-(nuovo-(?:[0-9a-f]{4})+|rinomina-(?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)?|elimina-(?:[0-9a-f]{4})+)$/.test(c)) return { verbo: "reparto", arg: c, lungo: false };
+  if (/^reparto-(nuovo-(?:[0-9a-f]{4})+|rinomina-(?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)?|elimina-(?:[0-9a-f]{4})+|sposta-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+)$/.test(c)) return { verbo: "reparto", arg: c, lungo: false };
   // "casa": le tessere dei progetti al posto del terminale (⌘T dal 12/11/2026, #5371); "casa-chiudi" torna
   // al terminale (prove senza clic, herdr-app do).
   if (c === "casa" || c === "casa-chiudi") return { verbo: c, arg: null, lungo: false };
@@ -204,7 +209,7 @@ export function instrada(c) {
 const PARTI_USO = {
   sessione: ["nuova", "volta-nuova", "conversazione", "volta", "volta-giro", "volta-aspetta", "volta-chiudi", "volta-annulla", "volta-riprendi",
     "volta-menu", "volta-altro", "volta-cambia", "volta-gesto"],
-  compito: ["compito", "compito-vai", "lavora-todo"],
+  compito: ["compito", "compito-vai", "lavora-todo", "vai-todo"],
   progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "collega-database", "copia-github", "rinomina-progetto", "titolo-progetto", "contesto", "menu-progetto", "reparto", "vista"],
   coda: ["coda", "coda-rispondi", "coda-riga", "coda-gesto", "giudice"],
   checklist: ["checklist"],

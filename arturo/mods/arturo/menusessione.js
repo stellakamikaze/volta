@@ -12,6 +12,9 @@ import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, conArturo,
 import { vociCon, comandoUnisci, comandoElimina, comandoRinomina, comandoTitolo } from "./progetti-logica.js";
 import { pericolo, vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
+import { elencoReparti, repartoDi } from "./reparti.js";
+import { comandoInReparto } from "./repartomenu.js";
+import { apriNomeCentro } from "./rinominaui.js";
 import { luogo } from "./luogo.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 
@@ -97,13 +100,25 @@ export function apriMenuProgetto(chiave, titoloProgetto, dove = "colonna") {
 }
 export const apriMenuTessera = (chiave, titoloProgetto) => apriMenuProgetto(chiave, titoloProgetto, "tessera");
 
+// Il menu di un progetto della vista Linee e dei suoi Rami (#8087), `p` di linee-logica.js. Un'area o una commessa senza una
+// scheda sua non si unisce e non si elimina: cambia solo il nome che la vista mostra, e si apre se ha almeno uno slug.
+export function apriMenuCentro(p) {
+  const suo = p.padre ? p.slug : p.rinomina;
+  openOverlay({ mod: "arturo", props: { parte: "menuprogetto", chiave: suo ?? p.slug ?? "", titolo: p.nome, dove: suo ? "linee" : "voce", k: p.k }, kind: "popup", width: 230 });
+  return true;
+}
+
 // "Elimina progetto…" (22/11/2026): la memoria del progetto entra in Miscellanea (comandoElimina di progetti-logica.js).
 // "Rinomina progetto…" (#6681): il dialogo di rinominaui.js, con la capacità rinomina.
 export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "rinomina", testo: "Rinomina progetto…" }, { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina", testo: "Elimina progetto…" }];
 export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");
 // Sul titolo in alto (#6967): il nome che si vede e il contesto. Il resto sta nella colonna e nelle tessere.
 export const VOCI_TESTATA = [{ verbo: "titolo", testo: "Rinomina…" }, VOCI_PROGETTO[1]];
-export const vociProgetto = (dove) => ({ tessera: VOCI_TESSERA, testata: VOCI_TESTATA })[dove] ?? VOCI_PROGETTO;
+// Dalla vista Linee "Rinomina…" è il nome che si vede, e c'è il reparto della colonna.
+const [APRI, CONTESTO, , UNISCI, ELIMINA] = VOCI_PROGETTO;
+export const VOCI_LINEE = [APRI, CONTESTO, VOCI_TESTATA[0], { verbo: "reparto", testo: "Sposta di reparto…" }, UNISCI, ELIMINA];
+export const VOCI_VOCE = [APRI, CONTESTO, { verbo: "nome", testo: "Rinomina…" }];
+export const vociProgetto = (dove) => ({ tessera: VOCI_TESSERA, testata: VOCI_TESTATA, linee: VOCI_LINEE, voce: VOCI_VOCE })[dove] ?? VOCI_PROGETTO;
 
 // Il comando di una voce: "arturo.apri-<slug>", "arturo.contesto-<slug>" o quello di comandoUnisci di progetti-logica.js,
 // l'unico posto che lo scrive (instrada di comandi.js li legge). Un verbo che non conosce non manda niente.
@@ -122,14 +137,21 @@ export class MenuProgetto {
     this.titolo = props()?.titolo ?? this.chiave;
     // senza bin/unisci.py nell'Arturo installato "Unisci a…" non si mostra (#6217)
     this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave);
+    // senza uno slug non c'è niente da aprire; senza reparti nella colonna non c'è dove spostare
+    const d = shared("arturo.reparti"), progetto = d?.aree && d.progetti?.find((p) => p.chiave === this.chiave);
+    this.voci = this.voci.filter((v) => (this.chiave || v.verbo === "nome") && (v.verbo !== "reparto" || progetto));
+    this.reparti = progetto ? elencoReparti(d.aree, d.ordine).filter((r) => r.id !== repartoDi(progetto, d.aree, d.ordine)).map((r) => ({ verbo: `in-${r.id}`, testo: r.titolo, reparto: r.id })) : [];
     this.handle = cx.focus_handle();
     cx.timer.after(120, () => this.handle.focus());
   }
 
   chiudi() { closeOverlay(props().overlay); }
 
-  scegli(v) {
-    const c = comandoProgetto(this.chiave, v);
+  // "Sposta di reparto…" mette i reparti al posto delle voci.
+  scegli(v, cx) {
+    if (v.verbo === "reparto") { this.voci = this.reparti; this.at = -1; this.titolo = `${this.titolo}: in quale reparto?`; return cx.notify(); }
+    if (v.verbo === "nome") apriNomeCentro(props()?.k, this.titolo);
+    const c = v.reparto ? comandoInReparto(v.reparto, this.chiave) : comandoProgetto(this.chiave, v);
     if (c) run(c);
     this.chiudi();
   }
@@ -137,13 +159,13 @@ export class MenuProgetto {
   render() {
     const t = theme();
     return v_flex().id("menu-progetto").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.xs).bg(t.popover)
-      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: this.voci, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v), chiudi: () => this.chiudi() }))
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: this.voci, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() }))
       .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(this.titolo))
       .children(this.voci.map((v, i) => h_flex().id(`mp-${v.verbo}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer()
         .when(i === this.at, (el) => el.bg(t.selected))
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => this.scegli(v))
+        .on_click((_e, cx) => this.scegli(v, cx))
         .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(v.verbo === "elimina" ? pericolo(t) : t.foreground).child(v.testo))));
   }
 }

@@ -14,10 +14,14 @@ import { PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 // "arturo.reparto-elimina-<id>". Id e titolo in esadecimale: un comando non porta spazi, barre né accenti.
 export const comandoReparto = (cosa, id, titolo = "") => `arturo.reparto-${[cosa, ...[id, titoloPulito(titolo)].filter(Boolean).map(codifica)].join("-")}`;
 
-// Il comando come lo riceve la barra (senza "arturo."): { cosa, id, titolo }, o null.
+// "arturo.reparto-sposta-<id>-<progetto>": il progetto passa in quel reparto, dal menu della vista dei progetti (#8087).
+export const comandoInReparto = (id, progetto) => `arturo.reparto-sposta-${codifica(id)}-${codifica(progetto)}`;
+
+// Il comando come lo riceve la barra (senza "arturo."): { cosa, id, titolo }, { cosa: "sposta", id, progetto } o null.
 export function leggiComandoReparto(c) {
-  const [, cosa, a, b] = /^reparto-(nuovo|rinomina|elimina)-([0-9a-f]+)(?:-([0-9a-f]+))?$/.exec(String(c ?? "")) ?? [];
+  const [, cosa, a, b] = /^reparto-(nuovo|rinomina|elimina|sposta)-([0-9a-f]+)(?:-([0-9a-f]+))?$/.exec(String(c ?? "")) ?? [];
   if (!cosa) return null;
+  if (cosa === "sposta") return b ? { cosa, id: decodifica(a), progetto: decodifica(b) } : null;
   return cosa === "nuovo" ? { cosa, id: null, titolo: titoloPulito(decodifica(a)) } : { cosa, id: decodifica(a), titolo: titoloPulito(decodifica(b)) };
 }
 

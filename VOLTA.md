@@ -488,7 +488,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   stanno in `linee-logica.js`, il disegno in `linee.js`, con tracciati nativi (`window.paint_path`): 51 righe in una dozzina di ms. Evento
   d'uso `linee`. Un clic o Invio su una riga apre i Rami di quel progetto al posto dell'elenco (`rami-logica.js` e `rami.js`): un ramo per
   filone o sottoprogetto, un punto per sessione, a destra tappe e todo; su e giù cambiano progetto, destra e sinistra la sessione, Esc torna
-  alle Linee. Destra e sinistra nelle Linee, o la freccia della riga, aprono i sottoprogetti. Banchi HZ744 e HZ745, scenario S27. Per la finestra di prova: i due file nella casa finta, con progetti inventati.
+  alle Linee. Destra e sinistra nelle Linee, o la freccia della riga, aprono i sottoprogetti. Su un todo dei Rami il puntatore mostra Fatto, Lavoraci e
+  Altro; un clic o il tasto destro apre il menu, che qui ha anche Rinomina, Scadenza, Priorità e Sposta in un altro progetto
+  (`spostatodo.js`): voci di `azioni.js` solo per i todo con `centro`, perché le altre fonti possono non conoscere quegli argomenti di
+  `arturo todo modifica`. In fondo "Chiusi da poco" con Riapri. Il tasto destro su una riga, o Altro nei Rami, apre il menu del progetto, col
+  reparto (`arturo.reparto-sposta-…`); una voce senza scheda si rinomina e basta (`dati.py --nome`). Dopo ogni comando i dati si rifanno
+  con `--adesso` (tre secondi) e la riga toccata resta spenta. Banchi HZ744, HZ745 e HZ746, scenario S27. Per la finestra di prova: i due file nella casa finta, con progetti inventati.
 - Più progetti insieme (26/11/2026, #6681): nella schermata Progetti (⌘T) ⌘-clic (Ctrl-clic su Windows) sceglie
   o toglie una tessera, Maiusc-clic sceglie l'intervallo dall'ultima scelta, Maiusc+Spazio la tessera sotto il
   cursore, Esc svuota la scelta. Con una scelta il clic semplice sceglie invece di aprire, e la barra della

@@ -176,7 +176,7 @@ export const NOMI_ELEMENTO = {
   "casa-viste": "Vista dei progetti", linee: "Linee dei progetti", "linee-asse": "Mesi", "linee-elenco": "Elenco delle linee", "linee-legenda": "Legenda delle linee", "linee-letto": "Data dei dati",
   "linee-errore": "Dati dei progetti non letti", "linee-riprova": "Riprova", "linee-vuoto": "Nessuna linea",
   rami: "Rami del progetto", "rami-torna": "Torna alle Linee", "rami-testata": "Nome del progetto", "rami-frase": "A che punto è", "rami-dentro": "Sottoprogetti", "rami-disegno": "Storia del progetto",
-  "rami-lettura": "Sessione letta", "rami-testo": "Riassunto della sessione", "rami-avanti": "Tappe e todo",
+  "rami-lettura": "Sessione letta", "rami-testo": "Riassunto della sessione", "rami-avanti": "Tappe e todo", "rami-menu": "Menu del progetto", "rami-aggiungi": "Aggiungi un todo", "rami-chiusi": "Todo chiusi da poco", "sposta-todo": "Sposta in un altro progetto", "sposta-elenco": "Progetti dove spostare",
   "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Sessione vuota",
   "barra-cima": "Cima della colonna", "casa-doppioni": "Cerca doppioni", "casa-vuoto": "Nessuna tessera",
   sposta: "Sposta la sessione", "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
@@ -229,7 +229,7 @@ const PREFISSI = [
   ["st-", "Titolo del suggerimento"], ["sx-", "Testo del suggerimento"],
   ["vr-", "Riga di sessione"], ["va-", "Azioni della sessione"], ["vc-", "Comandi della sessione"], ["vx-", "Togli la sessione"], ["vf-", "Sessioni ferme"],
   ["vg-", "Comando della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
-  ["li-", "Linea del progetto"], ["li-s-", "Ritmo dei progetti"], ["li-f-", "Apri i sottoprogetti"], ["rm-s-", "Sottoprogetto"], ["rm-p-", "Sessione del progetto"], ["rm-r-", "Ramo del progetto"], ["rm-t-", "Todo del progetto"], ["linee-l-", "Voce della legenda"], ["casa-vista-", "Vista dei progetti"], ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Casella del todo"],
+  ["li-", "Linea del progetto"], ["li-s-", "Ritmo dei progetti"], ["li-f-", "Apri i sottoprogetti"], ["rm-s-", "Sottoprogetto"], ["rm-p-", "Sessione del progetto"], ["rm-r-", "Ramo del progetto"], ["rm-c-", "Comandi del todo"], ["rm-fatto-", "Segna come fatto"], ["rm-lavora-", "Lavoraci"], ["rm-altro-", "Altro sul todo"], ["rm-riapri-", "Riapri il todo"], ["sp-", "Progetto dove spostare"], ["rm-t-", "Todo del progetto"], ["linee-l-", "Voce della legenda"], ["casa-vista-", "Vista dei progetti"], ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Casella del todo"],
   ["l-", "Lavoraci"], ["tx-", "Scarta il todo"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
   ["vacc-", "Sessione scelta"], ["vgh-", "Gruppo di sessioni"], ["vgl-", "Arrivo nel gruppo"], ["volta-", "Tutte le sessioni"],
   // il Direttore

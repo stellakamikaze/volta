@@ -4,10 +4,16 @@
 
 import { div, PathBuilder, Background, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { theme, shared, setShared } from "herdr";
-import { ICONA } from "./comuni.js";
-import { dataBreve, trova } from "./linee-logica.js";
-import { disegno, lettura, risultato, todoDi } from "./rami-logica.js";
+import { theme, shared, setShared, run } from "herdr";
+import { ICONA, capsula, gesto } from "./comuni.js";
+import { fatto, riapri } from "./azioni.js";
+import { comandoTodo, comandoVaiTodo } from "./comandi.js";
+import { dataBreve, mete, trova } from "./linee-logica.js";
+import { usoLinee } from "./linee.js";
+import { apriMenu, apriNuovo, scrivi } from "./menu.js";
+import { apriMenuCentro } from "./menusessione.js";
+import { chiusiDi, disegno, lettura, risultato, todoDi } from "./rami-logica.js";
+import { codifica } from "./sessioni.js";
 import { ICONA_MISURA, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 const MISURA = "arturo.rami.misura";
@@ -24,6 +30,44 @@ export class Rami {
     this.k = null;         // la chiave del progetto aperto, null con le Linee davanti
     this.sess = -1;        // la sessione che si legge sotto il disegno
     this.scorri = ScrollHandle.new();
+    this.sopra = null;     // il todo sotto il puntatore, che mostra i suoi comandi
+    this.via = new Set();  // i todo toccati: spenti finché i dati nuovi non arrivano
+    this.menu = null;      // il todo di cui si è aperto il menu: il comando lo scrive un'altra copia del mod
+    this.chiusi = false;   // "Chiusi da poco" aperto
+  }
+
+  // Un todo è stato scritto: quello del menu si spegne. A dati riletti si riaccende tutto.
+  scritto() { if (this.menu !== null) this.via.add(this.menu); this.menu = null; }
+
+  riletto() { this.via.clear(); }
+
+  // Fatto e Riapri: la riga si spegne subito, e torna com'era se la scrittura non riesce.
+  scrive(g, x, uso, cx) {
+    if (this.via.has(x.id)) return;
+    usoLinee(uso);
+    this.via.add(x.id);
+    cx.notify();
+    cx.spawn(async (cx) => {
+      if (!(await scrivi(g.argv, g.esito, x.titolo))) this.via.delete(x.id);
+      cx.notify();
+    });
+  }
+
+  // Lo esegue la barra, che resta viva quando la sessione viene davanti. Un todo già in corso porta alla sua sessione.
+  lavoraci(x, cx) {
+    if (this.via.has(x.id)) return;
+    usoLinee("lavoraci");
+    if (x.stato !== "in corso") this.via.add(x.id);
+    run((x.stato === "in corso" ? comandoVaiTodo : comandoTodo)(x.slug, x.id, codifica(x.titolo)));
+    cx.notify();
+  }
+
+  apriMenu(x, cx) {
+    if (this.via.has(x.id)) return;
+    usoLinee("todo");
+    this.menu = x.id;
+    apriMenu(x, x.slug, mete(this.linee.centro));
+    cx.stop_propagation();
   }
 
   progetto() { return this.k === null ? null : trova(this.linee.centro, this.k); }
@@ -67,8 +111,9 @@ export class Rami {
           .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("Linee")))
         .child(div().min_w(0).truncate().font_family(ARCHIVO).text_size(TESTO.titolo).text_color(t.foreground).child(p.nome))
         .when(Boolean(padre), (el) => el.child(div().flex_none().text_size(TESTO.etichetta).text_color(t.muted).child(`dentro ${padre?.nome}`)))
+        .child(gesto(t, "rami-menu", "Altro", () => { usoLinee("menu"); apriMenuCentro(p); }).flex_none().border_1().border_color(t.border))
         .child(div().flex_1())
-        .when(largo >= 900, (el) => el.child(div().flex_none().text_size(TESTO.etichetta).text_color(t.dim).child("Su e giù cambia progetto · destra e sinistra cambia sessione · Esc torna"))))
+        .when(largo >= 1100, (el) => el.child(div().flex_none().text_size(TESTO.etichetta).text_color(t.dim).child("Su e giù cambia progetto · destra e sinistra cambia sessione · Esc torna"))))
       .child(div().id("rami-frase").truncate().text_size(TESTO.corpo).text_color(t.muted).child(p.frase))
       .children([this.dentro(t, p)].filter(Boolean));
   }
@@ -127,15 +172,35 @@ export class Rami {
       .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
       .when(Boolean(nota), (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted).child(nota)));
     const tappe = p.tappe.map((x) => carta(x.testo, `${x.fatta ? "fatta" : dataBreve(x.giorno)}${x.ipotesi ? ", ipotesi" : ""}`, x.fatta ? t.done : t.border));
-    const riga = (x) => v_flex().id(`rm-t-${x.id}`).flex_none().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs).rounded(RAGGIO.riga)
-      .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(x.titolo))
-      .child(div().text_size(TESTO.etichetta).text_color(x.scaduto ? t.blocked : t.muted).child(x.nota));
+    // I comandi stanno in una capsula sopra la riga, come in Da fare (todo.js): il testo non si sposta.
+    const riga = (x, comandi, clic = null) => {
+      const via = this.via.has(x.id), sopra = this.sopra === x.id && !via;
+      return v_flex().id(`rm-t-${x.id}`).relative().flex_none().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs).rounded(RAGGIO.riga)
+        .on_hover((h, cx) => { this.sopra = h ? x.id : this.sopra === x.id ? null : this.sopra; cx.notify(); })
+        .when(sopra, (el) => el.bg(t.hover))
+        .when(Boolean(clic) && !via, (el) => el.cursor_pointer().on_click((_e, cx) => clic(x, cx)).on_mouse_down("right", (_e, cx) => clic(x, cx)))
+        .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(via ? t.dim : t.foreground).child(x.titolo))
+        .child(div().text_size(TESTO.etichetta).text_color(via ? t.dim : x.scaduto ? t.blocked : t.muted).child(x.nota))
+        .when(sopra, (el) => el.child(capsula(t, `rm-c-${x.id}`).bottom(SPAZIO.xs).right(SPAZIO.xs).children(comandi(x))));
+    };
+    const aperto = (x) => [gesto(t, `rm-fatto-${x.id}`, "Fatto", (_e, cx) => this.scrive(fatto(x), x, "fatto", cx)),
+      ...(x.slug ? [gesto(t, `rm-lavora-${x.id}`, x.stato === "in corso" ? "Vai" : "Lavoraci", (_e, cx) => this.lavoraci(x, cx), t.accent)] : []),
+      gesto(t, `rm-altro-${x.id}`, "Altro", (_e, cx) => this.apriMenu(x, cx))];
+    const chiuso = (x) => [gesto(t, `rm-riapri-${x.id}`, "Riapri", (_e, cx) => this.scrive(riapri(x), x, "riapri", cx), t.accent)];
+    const chiusi = chiusiDi(p);
     return v_flex().id("rami-avanti").flex_none().w(largo).min_h(0).overflow_y_scroll().track_scroll(this.scorri).pl(SPAZIO.xl).pb(SPAZIO.l).gap(SPAZIO.m).border_l_1().border_color(t.border)
       .when(tappe.length > 0 || Boolean(fine), (el) => el.child(titoletto(t, "Le tappe")).children(tappe)
         .when(Boolean(fine), (x) => x.child(carta(fine.testo, fine.entro, t.done))))
-      .child(titoletto(t, "Todo", todo.length))
+      .child(titoletto(t, "Todo", todo.length)
+        .child(div().flex_1())
+        .child(gesto(t, "rami-aggiungi", "Aggiungi", () => { usoLinee("aggiungi"); apriNuovo(p.padre ? p.slug : p.k, p.nome); })))
       .when(!todo.length, (el) => el.child(div().text_size(TESTO.corpo).text_color(t.muted).child("Nessun todo aperto.")))
-      .child(v_flex().flex_none().mx(-SPAZIO.s).children(todo.map(riga)));
+      .child(v_flex().flex_none().mx(-SPAZIO.s).children(todo.map((x) => riga(x, aperto, (q, cx) => this.apriMenu(q, cx)))))
+      .when(chiusi.length > 0, (el) => el.child(h_flex().id("rami-chiusi").flex_none().gap(SPAZIO.s + 2).items_center().cursor_pointer()
+        .on_click((_e, cx) => { this.chiusi = !this.chiusi; cx.notify(); })
+        .child(svg(ICONA(this.chiusi ? "chevron-down" : "chevron-right")).size(ICONA_MISURA.piccola).text_color(t.muted))
+        .child(titoletto(t, "Chiusi da poco", chiusi.length))))
+      .when(this.chiusi && chiusi.length > 0, (el) => el.child(v_flex().flex_none().mx(-SPAZIO.s).children(chiusi.map((x) => riga(x, chiuso)))));
   }
 
   corpo(largo) {

@@ -21,6 +21,7 @@
 // "Dati d'uso" (datiuso, 22/12/2026) è un dialogo: cosa può mandare Volta, e la scelta.
 // Il menu del tasto destro su un reparto (menureparto) è un popup; il nome di un reparto, nuovo o da cambiare
 // (nomereparto, #7957), un dialogo.
+// "Sposta in un altro progetto" di un todo della vista dei progetti (spostatodo, #8087) è un dialogo.
 // La parte todo è il pannello laterale (Laterale, schedaui.js): Da fare, o la scheda della sessione davanti (21/12/2026).
 // La parte schedapiena è la stessa scheda grande quanto la finestra (SchedaPiena, schedaui.js, 24/12/2026).
 
@@ -38,6 +39,7 @@ import { MenuSessione, MenuProgetto } from "./menusessione.js";
 import { MenuReparto, NomeReparto } from "./repartomenu.js";
 import { SceltaMacchina, Impostazioni } from "./comuni.js";
 import { Cambio } from "./cambio.js";
+import { SpostaTodo } from "./spostatodo.js";
 import { Nota } from "./notaui.js";
 import { Note } from "./noteui.js";
 import { Casa } from "./casa.js";
@@ -61,7 +63,7 @@ import { impostaChi, impostaRipresa } from "./sessioni.js";
 // una nota, nota.js ne ricava su quale parte della finestra cade il punto.
 const MISURATE = new Set(["marchio", "barra", "piede", "testata", "schede", "todo", "stato", "benvenuto", "casa"]);
 
-const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Laterale, schedapiena: SchedaPiena, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, ripartenza: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede, compito: Compito, doppioni: Doppioni, unisci: Unisci, nuovoprogetto: NuovoProgetto, lotto: Lotto, rinominaprogetto: RinominaProgetto, skill: Skill, datiuso: DatiUso, menureparto: MenuReparto, nomereparto: NomeReparto };
+const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Laterale, schedapiena: SchedaPiena, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, ripartenza: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede, compito: Compito, doppioni: Doppioni, unisci: Unisci, nuovoprogetto: NuovoProgetto, lotto: Lotto, rinominaprogetto: RinominaProgetto, skill: Skill, datiuso: DatiUso, menureparto: MenuReparto, nomereparto: NomeReparto, spostatodo: SpostaTodo };
 
 export default class Arturo extends View {
   init(p, cx) {

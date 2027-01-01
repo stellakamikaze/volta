@@ -15,7 +15,7 @@ import { ICONA, clicFuori } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { rinominaDa, COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
 import { nomeNuovo, nomeProgetto, slug } from "./sessioni.js";
-import { rinominaProgetto, titoloProgetto, frasiRinomina } from "./operazioni.js";
+import { nomeCentro, rinominaProgetto, titoloProgetto, frasiRinomina } from "./operazioni.js";
 
 // Esc sta fra le regole perché senza lo prende Herdr, che chiude il dialogo al primo colpo anche col nome cambiato (compito.js).
 const CONTESTO = "RinominaProgetto";
@@ -31,11 +31,18 @@ export function apriRinomina(chiave, titolo = "", solo = false) {
   return true;
 }
 
+// Il nome di una voce della vista Linee senza una scheda sua (#8087), `k` è la sua chiave. Vuoto torna quello di serie.
+export function apriNomeCentro(k, titolo) {
+  if (aperto) closeOverlay(aperto);
+  aperto = openOverlay({ mod: "arturo", props: { parte: "rinominaprogetto", solo: true, centro: k, chiave: k, titolo }, kind: "dialog", modal: true, width: 520 });
+}
+
 export class RinominaProgetto {
   init(_p, cx) {
     this.chiave = props()?.chiave ?? "";
     this.titolo = props()?.titolo ?? this.chiave;
     this.solo = props()?.solo === true;
+    this.centro = props()?.centro ?? null;
     this.errore = "";
     this.corso = false;
     this.esci = false;
@@ -66,6 +73,7 @@ export class RinominaProgetto {
   // { slug } del nome scritto, oppure { errore }.
   scelta() {
     const nome = this.nome.value().trim();
+    if (!nome && this.centro) return { slug: this.chiave };
     if (!nome) return { errore: "Scrivi il nome nuovo del progetto." };
     if (this.solo) return nomeNuovo(nome) === this.titolo ? {} : { slug: this.chiave };
     return rinominaDa(this.chiave, nome, shared("arturo.progetti"));
@@ -103,18 +111,19 @@ export class RinominaProgetto {
     this.errore = "";
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await titoloProgetto(this.chiave, titolo);
+      const r = await (this.centro ? nomeCentro(this.centro, titolo) : titoloProgetto(this.chiave, titolo));
       this.corso = false;
       if (!r.ok) { this.errore = r.testo; cx.notify(); return; }
-      run(COMANDO_RILEGGI_PROGETTI);
-      notify({ title: `${this.titolo} ora si chiama ${titolo}`, level: "info", timeout: 4000 });
+      if (this.centro) setShared("arturo.centro.nome", Date.now());
+      else run(COMANDO_RILEGGI_PROGETTI);
+      notify({ title: titolo ? `${this.titolo} ora si chiama ${titolo}` : `${this.titolo} torna al nome di serie`, level: "info", timeout: 4000 });
       this.chiudi();
     });
   }
 
   render() {
     const t = theme();
-    const d = this.nome.value().trim() ? this.scelta() : {};
+    const d = this.nome.value().trim() || this.centro ? this.scelta() : {};
     const valida = this.provaValida();
     const pronta = valida && this.prova.ok;
     const acceso = !this.corso && Boolean(d.slug) && !(valida && !this.prova.ok);
@@ -140,7 +149,8 @@ export class RinominaProgetto {
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(`Rinomina ${this.titolo}`))
         .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-          .child(this.solo ? "Cambia il nome che vedi. Todo, appunti e cartella restano dove sono."
+          .child(this.centro ? "Cambia il nome che vedi in questa vista. Lascia vuoto per tornare a quello di serie."
+            : this.solo ? "Cambia il nome che vedi. Todo, appunti e cartella restano dove sono."
             : "Arturo sposta todo, appunti delle sessioni e scheda sotto il nome nuovo. Il nome vecchio resta valido in /inizio.")))
       .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))

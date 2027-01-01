@@ -32,7 +32,8 @@ function tappa([fatta, quando, testo]) {
 const todoAperti = (n) => (n === 1 ? "1 todo aperto" : `${n} todo aperti`);
 // Un sottoprogetto come un progetto: la sua linea, e dalle righe del contenitore le sue sessioni e i suoi todo.
 const dentro = (p, q, l) => ({ ...q, ...l, k: `${p.k}/${q.slug}`, padre: p.k, tappe: [], frase: l.passo === "fermo" ? fermoDa(l.fermo) : todoAperti(q.aperti),
-  sess: (p.sess ?? []).filter((s) => s[6] === q.slug), todo: (p.todo ?? []).filter((s) => s[7] === q.slug), sotto: [] });
+  sess: (p.sess ?? []).filter((s) => s[6] === q.slug), todo: (p.todo ?? []).filter((s) => s[7] === q.slug), sotto: [],
+  chiusi_recenti: (p.chiusi_recenti ?? []).filter((s) => s[3] === q.slug), scartati: (p.scartati ?? []).filter((s) => s[3] === q.slug) });
 
 // Il JSON letto, pronto da disegnare; null se non è della versione che questa vista conosce.
 export function leggiCentro(testo) {
@@ -53,6 +54,20 @@ export function leggiCentro(testo) {
 
 // Il progetto o il sottoprogetto con quella chiave.
 export const trova = (centro, k) => (centro?.progetti ?? []).flatMap((p) => [p, ...p.sotto]).find((p) => p.k === k) ?? null;
+
+// Lo slug con cui Arturo lavora su un progetto della vista, o null: cinque commesse non hanno una scheda.
+export const slugDi = (p) => (p.padre ? p.slug : p.rinomina ?? p.slug) ?? null;
+
+// Dove può andare un todo: ogni progetto e ogni sottoprogetto, per nome. { k, sotto, nome, dentro }: la chiave è sempre
+// quella del progetto, e `sotto` lo slug del sottoprogetto.
+export const mete = (centro) => (centro?.progetti ?? []).flatMap((p) => [{ k: p.k, sotto: null, nome: p.nome, dentro: null },
+  ...p.sotto.map((q) => ({ k: p.k, sotto: q.slug, nome: q.nome, dentro: p.nome }))]).sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+
+// Le mete da mostrare per ciò che è scritto, senza il posto dove il todo è già.
+export function filtraMete(l, testo, qui) {
+  const q = String(testo ?? "").trim().toLowerCase();
+  return (l ?? []).filter((m) => !(m.k === qui?.k && m.sotto === (qui?.sotto ?? null)) && (!q || [m.nome, m.dentro, m.sotto].some((x) => String(x ?? "").toLowerCase().includes(q))));
+}
 
 // Le righe della vista per il filtro `f`: [{ titolo, quanti }] e [{ p }], nell'ordine disegnato. Dentro un ritmo prima chi
 // ha lavorato di più. Sotto un progetto in `aperti` ci sono i suoi sottoprogetti. Il filtro cerca anche nei loro nomi, e

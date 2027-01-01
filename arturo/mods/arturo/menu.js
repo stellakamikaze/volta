@@ -7,7 +7,8 @@ import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from 
 import { annota } from "./registro.js";
 import { todo, titoloTodo } from "./dati.js";
 import { ICONA, pericolo, tastiMenu } from "./comuni.js";
-import { azioni, aggiungi, fraseGemello, GEMELLO, CHI, QUANDO } from "./azioni.js";
+import { azioni, aggiungi, fraseGemello, GEMELLO, CHI, PRIORITA, QUANDO } from "./azioni.js";
+import { apriSpostaTodo } from "./spostatodo.js";
 import { TESTO, SPAZIO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { comandoTodo } from "./comandi.js";
 import { codifica } from "./sessioni.js";
@@ -30,8 +31,9 @@ export async function scrivi(argv, esito, titolo, gemello = null, detto = null) 
   return r.ok;
 }
 
-export function apriMenu(item, progetto) {
-  openOverlay({ mod: "arturo", props: { parte: "azioni", todo: item, progetto }, kind: "popup", width: 300 });
+// `mete`: dove si può spostare, solo dalla vista dei progetti (rami.js). Un popup è un'altra copia del mod e non ha i dati.
+export function apriMenu(item, progetto, mete = null) {
+  openOverlay({ mod: "arturo", props: { parte: "azioni", todo: item, progetto, ...(mete ? { mete } : {}) }, kind: "popup", width: 300 });
 }
 
 export function apriNuovo(progetto, titolo) {
@@ -58,10 +60,11 @@ export class Azioni {
   chiudi() { closeOverlay(props().overlay); }
 
   scegli(v, cx) {
+    if (v.apre) { apriSpostaTodo(this.item, props()?.mete); return this.chiudi(); }
     if (!v.chiede) return this.esegui(v, "", cx);
     this.scelta = v;
     this.mancato = false;
-    this.input.set_value("");
+    this.input.set_value(v.chiede.valore ?? "");
     cx.notify();
     cx.timer.after(60, () => this.input.focus());
   }
@@ -71,6 +74,7 @@ export class Azioni {
     if (!v) return;
     const testo = this.input.value().replace(/\s+/g, " ").trim();
     if (v.chiede.obbligo && !testo) return;
+    if (testo === v.chiede.valore) return this.chiudi();   // niente è cambiato
     this.esegui(v, testo, cx);
   }
 
@@ -102,7 +106,7 @@ export class Azioni {
     }
     const lista = gruppi.flatMap((g) => g.voci);
     const nome = (lista, v) => lista.find(([k]) => k === v)?.[1]?.replace(/^(?!Arturo)./, (x) => x.toLowerCase());
-    const ora = { "Chi lo fa": nome(CHI, this.item.chi), "Quando": nome(QUANDO, this.item.quando) };
+    const ora = { "Chi lo fa": nome(CHI, this.item.chi), "Quando": nome(QUANDO, this.item.quando), "Priorità": nome(PRIORITA, this.item.priorita) };
     const voce = (v) => fermaClic(h_flex().id(`m-${v.id}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(this.scelta ? this.scelta.id === v.id : v === lista[this.at], (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))

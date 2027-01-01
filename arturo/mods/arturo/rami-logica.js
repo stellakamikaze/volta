@@ -2,7 +2,7 @@
 // coordinate del disegno. Al centro il lavoro generale, sopra e sotto un ramo per filone o sottoprogetto, in fondo i todo
 // chiusi per settimana. Niente import di Herdr: il banco lo prova con node, rami.js disegna.
 
-import { GIORNO, MESI, SETTIMANA, dataBreve, giorniFa, giorno, maiuscola, somma } from "./linee-logica.js";
+import { GIORNO, MESI, SETTIMANA, dataBreve, giorniFa, giorno, maiuscola, slugDi, somma } from "./linee-logica.js";
 
 // Un ramo è vivo se ha lavorato in questi giorni: arriva fino a oggi. Uno spento rientra sulla linea centrale.
 export const VIVO_GG = 14;
@@ -95,13 +95,23 @@ export function lettura(p, i, oggi, largo) {
 
 // I todo nell'ordine in cui servono: scaduti e con una scadenza, poi la settimana, poi il resto. [id, titolo, chi, scadenza, …, quando, sottoprogetto]
 const CHI = { claude: "lo fa Arturo", tu: "tocca a te", decidi: "decidi tu" };
+const STATO = { Bloccato: "fermo", "In corso": "in corso" };
 export function todoDi(p, oggi) {
   const peso = (x) => (x[3] ? 0 : /^(oggi|settimana)$/i.test(x[6] ?? "") ? 1 : 2);
   return [...(p.todo ?? [])].sort((a, b) => peso(a) - peso(b) || String(a[3] ?? "").localeCompare(String(b[3] ?? ""))).map((x) => {
     const scaduto = Boolean(x[3]) && x[3] < oggi;
-    return { id: x[0], titolo: x[1], chi: x[2], scaduto, scadenza: x[3] ?? null, sotto: x[7] ?? null,
-      nota: [x[3] ? `${scaduto ? "scaduto il " : "entro il "}${dataBreve(x[3])}` : "", CHI[x[2]] ?? ""].filter(Boolean).join(" · ") };
+    // `chi`, `quando` e `stato` con le parole di azioni.js; `centro`: la fonte sa anche rinominare, spostare e cambiare data
+    return { id: Number(x[0]), titolo: x[1], chi: x[2] === "claude" ? "io" : x[2], scaduto, scadenza: x[3] ?? null, stato: STATO[x[4]] ?? "da fare",
+      priorita: String(x[5] ?? "").toLowerCase(), quando: /^(oggi|settimana)$/i.test(x[6] ?? "") ? x[6].toLowerCase() : "più avanti",
+      sotto: x[7] ?? null, k: p.padre ?? p.k, slug: x[7] ?? slugDi(p), centro: true,
+      nota: [STATO[x[4]] ? maiuscola(STATO[x[4]]) : "", x[3] ? `${scaduto ? "scaduto il " : "entro il "}${dataBreve(x[3])}` : "", CHI[x[2]] ?? ""].filter(Boolean).join(" · ") };
   });
+}
+
+// I todo chiusi da poco, fatti e scartati, dal più recente: si possono riaprire.
+export function chiusiDi(p) {
+  const voce = (come) => ([g, id, titolo]) => ({ id: Number(id), titolo, giorno: g, nota: `${come} il ${dataBreve(g)}` });
+  return [...(p.chiusi_recenti ?? []).map(voce("fatto")), ...(p.scartati ?? []).map(voce("scartato"))].sort((a, b) => b.giorno.localeCompare(a.giorno) || b.id - a.id);
 }
 
 // Il risultato scritto nella rotta: "testo · entro 31/5/2027 (ipotesi)".
