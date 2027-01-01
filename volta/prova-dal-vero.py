@@ -37,7 +37,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      dall'uno all'altra senza perdere niente, S24 Fai ora su
                                                                      una riga della checklist, S25 due liste nelle
                                                                      linguette, S26 la lista della sessione in Da
-                                                                     fare; uno scatto per passo,
+                                                                     fare, S27 le Linee dei progetti, i loro Rami e i comandi sui
+                                                                     todo e sul progetto; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -943,7 +944,7 @@ def senza_finestra() -> dict:
 
 
 # I dialoghi che possono coprire la finestra: la radice di ognuno (l'id del suo `div` più esterno).
-DIALOGHI = ("checklist-corpo", "settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo")
+DIALOGHI = ("checklist-corpo", "settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo", "sposta-todo")
 ATTESA_PASSO = 20      # secondi perché l'effetto di un gesto si veda
 ATTESA_REGISTRO = 60   # secondi perché la finestra scriva i suoi eventi nel registro
 
@@ -3350,6 +3351,241 @@ def scenario_lista_davanti(b: Banco) -> None:
     b.c_e("ls-v-6")
 
 
+CENTRO = "due-monti"   # il progetto inventato di S27, con un sottoprogetto
+# Il dati.py della casa finta: rilegge i todo dall'Arturo della prova e i nomi dalle schede, e riscrive i dati della vista.
+DATI_FINTO = '''# finto: i todo veri della casa di prova dentro i progetti inventati
+import json, os, re, subprocess, sys, time
+from pathlib import Path
+cl = Path(__file__).resolve().parents[3]
+env = dict(os.environ, HOME=str(cl.parent), ARTURO_TODO=str(cl / "data" / "todo" / "eventi.jsonl"), ARTURO_TELEMETRIA="0", PYTHONDONTWRITEBYTECODE="1")
+letti = json.loads(subprocess.run([sys.executable, "-B", str(cl / "bin" / "arturo"), "todo", "lista", "--tutti", "--json"], env=env, cwd=cl.parent, capture_output=True, text=True, check=True).stdout)
+time.sleep(1)   # quello vero ne impiega tre: la riga toccata resta spenta intanto
+file = cl / "cache" / "centro-dati.json"
+d = json.loads(file.read_text(encoding="utf-8"))
+if sys.argv[1:2] == ["--nome"]:
+    next(p for p in d["progetti"] if p["k"] == sys.argv[2])["nome"] = sys.argv[3]
+chi, stato = {"io": "claude"}, {"fermo": "Bloccato", "in corso": "In corso"}
+for p in d["progetti"]:
+    for q in [p, *p["sotto"]]:
+        scheda = cl / "data" / "memory" / "progetti" / ("progetto-%s.md" % q["slug"])
+        titolo = re.search(r'^titolo: *"?(.+?)"?$', scheda.read_text(encoding="utf-8"), re.M) if scheda.is_file() else None
+        q["nome"] = titolo.group(1) if titolo else q["nome"]
+    sotto = lambda t: None if t["progetto"] == p["slug"] else t["progetto"]
+    miei = [p["slug"], *(q["slug"] for q in p["sotto"])]
+    aperti = [t for g in letti["gruppi"] for t in g["todo"] if t["progetto"] in miei]
+    chiusi = [t for t in letti["chiusi_todo"] if t["progetto"] in miei]
+    p["todo"] = [[str(t["id"]), t["titolo"], chi.get(t["chi"], t["chi"]), t["scadenza"], stato.get(t["stato"], "Da fare"), t["priorita"].capitalize(), t["quando"].capitalize(), sotto(t)] for t in aperti]
+    p["aperti"] = len(aperti)
+    for chiave, come in (("chiusi_recenti", "fatto"), ("scartati", "scartato")):
+        p[chiave] = [[d["oggi"], str(t["id"]), t["titolo"], sotto(t)] for t in chiusi if t["stato"] == come]
+nuovo = file.with_suffix(".tmp")
+nuovo.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+nuovo.replace(file)
+'''
+
+
+def semina_centro(c: dict) -> dict:
+    """I dati della vista Linee nella casa finta: progetti inventati coi todo scritti da Arturo, uno con un sottoprogetto, e
+    due reparti della colonna. Restituisce il numero di ogni todo."""
+    cl = Path(c["home"]) / ".claude"
+    guardia(cl)
+    semina_progetti(c, tuple((n, time.strftime("%Y-%m-%d_00-01"), "guardo.", "prova delle Linee", "prova/%s" % n) for n in (CENTRO, "orto-gufi", "porto-ombra")))
+    aree = cl / "data" / "progetti" / "cartelle.json"
+    aree.parent.mkdir(parents=True, exist_ok=True)
+    d = json.loads(aree.read_text(encoding="utf-8")) if aree.is_file() else {"aree": [], "cartelle": {}}
+    d["aree"] += [{"id": "campi", "titolo": "Campi"}, {"id": "mare", "titolo": "Mare"}]
+    d["cartelle"].update({CENTRO: {"area": "campi"}, "orto-gufi": {"area": "campi"}, "porto-ombra": {"area": "mare"}})
+    scrivi_json(aree, d)
+    numeri = {}
+    for nome, titolo, progetto, *altro in (("rete", "Comprare la rete", CENTRO, "--chi", "io", "--quando", "più avanti"),
+                                           ("meli", "Potare i meli", "orto-gufi", "--scadenza", "2026-12-20"),
+                                           ("concime", "Concimare", CENTRO, "--chi", "decidi", "--scadenza", "2027-01-20")):
+        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json")
+        if rc != 0:
+            raise Errore("il todo %s non si aggiunge: %s" % (titolo, (err or out)[-200:]))
+        numeri[nome] = json.loads(out)["id"]
+    sett = lambda *fine: [0] * (14 - len(fine)) + list(fine)
+    sessione = lambda giorno, filone, sotto=None: [giorno, "10:00", filone, "Lavoro del %s." % giorno, "il passo dopo.", sotto or CENTRO, sotto]
+    comune = {"stato": "va", "calcolato": False, "riassunto": "", "scaduti": 0, "sess_sett": sett(1, 1, 1, 1), "ultimo": "2026-12-31", "scad": [], "tappe": [], "risultato": None, "todo": []}
+    progetti = [{**comune, "k": CENTRO, "slug": CENTRO, "rinomina": CENTRO, "nome": "Due monti", "riga": "si pianta a gennaio", "aperti": 3, "chiusi": sett(1, 2, 4, 9),
+                 "sess": [sessione("2026-11-20", "due monti"), sessione("2026-11-25", "recinto"), sessione("2026-12-20", "semina", "orto-gufi"), sessione("2026-12-31", "due monti")],
+                 "sotto": [{"slug": "orto-gufi", "nome": "Orto dei gufi", "aperti": 1, "tuoi": 1, "scaduti": 1, "chiusi": sett(1, 3), "nati": sett(), "ultimo": "2026-12-20", "sess_sett": sett(1, 0)}]},
+                {**comune, "k": "porto-ombra", "slug": "porto-ombra", "rinomina": "porto-ombra", "nome": "Porto ombra", "riga": "aspetta la barca", "aperti": 0, "chiusi": sett(3, 3, 3, 3, 3, 3, 3, 3),
+                 "sess": [], "sotto": [], "tappe": [[False, "31/1/2027", "Verniciare lo scafo", "è asciutto"]], "risultato": "la barca è in acqua · entro 31/5/2027"}]
+    dati = cl / "pm" / "progetti" / "centro" / "dati.py"
+    dati.parent.mkdir(parents=True, exist_ok=True)
+    dati.write_text(DATI_FINTO, encoding="utf-8")
+    scrivi_json(cl / "cache" / "centro-dati.json", {"versione": 1, "oggi": "2027-01-01", "letto": "2027-01-01 10:00", "dal": "2026-09-28", "settimane": 14, "progetti": progetti})
+    rc, out = corri([sys.executable, str(dati)], 60)
+    if rc != 0:
+        raise Errore("i dati finti della vista non si scrivono: %s" % out[-300:])
+    return numeri
+
+
+def todo_di(c: dict, numero: int) -> dict:
+    """Un todo riletto dall'Arturo della casa finta, aperto o chiuso."""
+    _rc, out, _err = arturo_finto(c, "todo", "lista", "--tutti", "--json")
+    try:
+        d = json.loads(out)
+        return next(t for t in [*(t for g in d["gruppi"] for t in g["todo"]), *d["chiusi_todo"]] if t["id"] == numero)
+    except (ValueError, KeyError, StopIteration):
+        return {}
+
+
+def gestione_rami(b: Banco, n: dict) -> None:
+    """I comandi sui todo dai Rami del progetto aperto, ognuno riletto da Arturo: la capsula accanto alla nota, Fatto, Riapri,
+    nome, scadenza, priorità e Sposta."""
+    rete = n["rete"]
+    vero = lambda **campi: b.aspetta(lambda: {k: todo_di(b.c, rete).get(k) for k in campi} == campi, "il todo scritto: %s" % campi)
+    posto = lambda ident: b.prova("elements", "--id", ident)["elements"][0]
+    def menu(voce: str | None) -> None:
+        b.c_e("rm-t-%d" % rete)
+        b.clic("rm-t-%d" % rete)
+        b.c_e("azioni", "m-scarta")
+        if voce:
+            b.clic(voce)
+    def scrivi(testo: str) -> None:
+        time.sleep(0.5)   # il campo prende il fuoco dopo il disegno
+        b.tasto("cmd-a")
+        b.scrivi(testo)
+        b.tasto("enter")
+        b.non_c_e("azioni", "sposta-todo")
+    menu(None)
+    b.scatto("menu-del-todo")
+    b.tasto("escape")
+    b.non_c_e("azioni")
+    b.c_e("rm-c-%d" % rete, "rm-lavora-%d" % rete)   # il puntatore è rimasto sulla riga
+    b.scatto("capsula")
+    riga, nota, comandi = (posto("rm-%s-%d" % (x, rete)) for x in "tnc")
+    if nota["x"] + nota["width"] > comandi["x"] or comandi["x"] + comandi["width"] > riga["x"] + riga["width"]:
+        raise Errore("S27: la capsula copre la nota o esce dalla riga: %s, %s, %s" % (riga, nota, comandi))
+    b.clic("rm-fatto-%d" % rete)
+    vero(stato="fatto")
+    b.non_c_e("rm-t-%d" % rete)
+    b.clic("rami-chiusi")
+    b.c_e("rm-t-%d" % rete)
+    b.clic("rm-t-%d" % rete)
+    b.c_e("rm-riapri-%d" % rete)
+    b.scatto("chiusi-da-poco")
+    b.clic("rm-riapri-%d" % rete)
+    vero(stato="da fare")
+    b.non_c_e("rami-chiusi")
+    menu("m-titolo")
+    scrivi("Comprare la rete verde")
+    vero(titolo="Comprare la rete verde")
+    fresco(b, lambda d: any(t[1] == "Comprare la rete verde" for t in d["progetti"][0]["todo"]))
+    menu("m-scadenza")
+    scrivi("10/1/2027")
+    vero(scadenza="2027-01-10")
+    fresco(b, lambda d: any(t[3] == "2027-01-10" for t in d["progetti"][0]["todo"]))
+    menu("m-priorita-alta")
+    b.non_c_e("azioni")
+    vero(priorita="alta")
+    fresco(b, lambda d: any(t[5] == "Alta" for t in d["progetti"][0]["todo"]))
+    menu("m-sposta")
+    b.c_e("sposta-todo", "sp-orto-gufi", "sp-porto-ombra")
+    b.scatto("sposta")
+    scrivi("porto")
+    vero(progetto="porto-ombra", titolo="Comprare la rete verde", priorita="alta")
+    b.non_c_e("rm-t-%d" % rete)
+    b.scatto("spostato")
+
+
+def fresco(b: Banco, vero) -> None:
+    """Aspetta che i dati della vista dicano `vero`, e che la finestra li abbia riletti: una riga toccata resta spenta fino a lì."""
+    file = Path(b.c["home"]) / ".claude" / "cache" / "centro-dati.json"
+    b.aspetta(lambda: vero(json.loads(file.read_text(encoding="utf-8"))), "i dati della vista rifatti dopo un comando")
+    time.sleep(1)
+
+
+def gestione_linee(b: Banco) -> None:
+    """Il menu di un progetto dal tasto destro su una riga delle Linee: il reparto della colonna e il nome che si vede, poi
+    rimesso com'era."""
+    cl = Path(b.c["home"]) / ".claude" / "data"
+    def menu(voce: str) -> None:
+        b.clic("li-%s" % CENTRO, destro=True)
+        b.c_e("menu-progetto", "mp-apri", "mp-contesto", "mp-titolo", "mp-reparto", "mp-unisci", "mp-elimina")
+        if voce == "mp-reparto":
+            b.scatto("menu-del-progetto")
+        b.clic(voce)
+    menu("mp-reparto")
+    b.c_e("mp-in-mare")
+    if b.visibile("mp-in-campi"):
+        raise Errore("S27: il menu propone il reparto in cui il progetto è già")
+    b.clic("mp-in-mare")
+    b.non_c_e("menu-progetto")
+    ordine = cl / "progetti" / "reparti.json"
+    b.aspetta(lambda: ordine.is_file() and json.loads(ordine.read_text(encoding="utf-8")).get("posto", {}).get(CENTRO) == "mare", "due-monti nel reparto Mare")
+    b.scatto("nel-reparto")
+    scheda = cl / "memory" / "progetti" / ("progetto-%s.md" % CENTRO)
+    for nome in ("Tre monti", "Due monti"):
+        menu("mp-titolo")
+        b.c_e("rinomina-progetto")
+        time.sleep(0.5)
+        b.tasto("cmd-a")
+        b.scrivi(nome)
+        b.tasto("enter")
+        b.non_c_e("rinomina-progetto")
+        b.aspetta(lambda: conta(scheda, nome) == 1, "il nome %s nella scheda" % nome)
+        fresco(b, lambda d: d["progetti"][0]["nome"] == nome)
+        b.scatto("nome-%s" % nome.split()[0].lower())
+
+
+def scenario_rami(b: Banco) -> None:
+    """S27, le Linee e i Rami dei progetti (#8087): la freccia destra apre i sottoprogetti, un clic su una riga apre i Rami coi
+    suoi soli todo, Esc torna alle Linee col campo pronto, e Invio su un progetto cercato lo apre. I todo e il progetto si
+    gestiscono da lì (gestione_rami, gestione_linee)."""
+    n = semina_centro(b.c)
+    righe_todo = {k: "rm-t-%d" % v for k, v in n.items()}
+    dentro = "%s/orto-gufi" % CENTRO
+    riavvia(b)   # la barra legge i progetti e i reparti all'avvio
+    b.c_e("vgh-%s" % CENTRO, tetto=90)
+    b.tasto("cmd-t")
+    b.c_e("casa-vista-linee")
+    b.clic("casa-vista-linee")
+    b.c_e("li-%s" % CENTRO, "li-porto-ombra")
+    b.non_c_e("li-%s" % dentro)
+    b.tasto("right")
+    b.c_e("li-%s" % dentro)
+    b.scatto("sottoprogetti")
+    b.clic("li-%s" % dentro)
+    b.c_e("rami-disegno", righe_todo["meli"])
+    b.non_c_e("casa-viste", righe_todo["rete"])
+    b.scatto("sottoprogetto")
+    b.tasto("escape")
+    b.c_e("li-%s" % dentro)
+    b.non_c_e("rami-disegno")
+    b.clic("li-%s" % CENTRO)
+    b.c_e(*righe_todo.values(), "rm-r-2")
+    b.scatto("rami")
+    b.clic("rm-r-2")
+    b.non_c_e(righe_todo["rete"])
+    # un menu chiuso con Esc lascia la tastiera ai Rami: il secondo Esc torna alle Linee
+    b.clic(righe_todo["meli"])
+    b.c_e("azioni")
+    b.tasto("escape")
+    b.non_c_e("azioni")
+    time.sleep(0.5)
+    b.tasto("escape")
+    b.c_e("casa-viste")
+    b.clic("li-%s" % CENTRO)
+    gestione_rami(b, n)
+    b.tasto("escape")
+    b.c_e("casa-viste")
+    gestione_linee(b)
+    time.sleep(0.5)   # il campo riprende il fuoco dopo il disegno
+    b.scrivi("porto")
+    b.non_c_e("li-%s" % CENTRO)
+    b.tasto("enter")
+    b.c_e("rami-disegno", "rami-avanti", righe_todo["rete"])
+    b.scatto("tappe")
+    b.tasto("escape")
+    b.c_e("casa-vista-tessere")
+    b.clic("casa-vista-tessere")
+    b.c_e("casa-doppioni")
+    b.tasto("escape")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -3363,7 +3599,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
            ("S23 todo e lista insieme", "s23", scenario_liste),
            ("S24 Fai ora", "s24", scenario_fai_ora), ("S25 le linguette", "s25", scenario_linguette),
-           ("S26 la lista della sessione", "s26", scenario_lista_davanti))
+           ("S26 la lista della sessione", "s26", scenario_lista_davanti), ("S27 Linee e Rami", "s27", scenario_rami))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -3456,6 +3692,10 @@ VELENI = (
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
+    ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
+    ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),
+    ("s27", "rami.js", "capsula(t, `rm-c-${x.id}`).relative().flex_none()", "capsula(t, `rm-c-${x.id}`).right(0)", "S27: la capsula copre la nota"),
+    ("s27", "linee.js", "    cx.spawn((cx) => this.rifai(cx, true));\n", "", "sparire: rm-t-"),
     ("s26", "risposte.js", "  const scrive = await liberaInvio(a, schermo.stdout);\n", "  const scrive = null;\n", "secondi alla sessione non è arrivato 'Fai ora"),
     ("s26", "giudice.js", "      if (r?.ok && muto && listaInVista(s.sessionId)) return;\n", "", "lista-manda is covered by toast"),
     ("s26", "giudice.js", "muto && listaInVista(s.sessionId)", "muto", "l'avviso di un invio a lista piegata"),

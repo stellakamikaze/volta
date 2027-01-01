@@ -150,6 +150,23 @@ export function ordineDopo(d, chiave, a, naturale) {
   return { versione: 1, ordine, posto, nomi, nuovi };
 }
 
+// Il reparto dove si vede adesso il progetto `p`: quello scelto a mano, se c'è ancora, o la sua area.
+export function repartoDi(p, aree, ordine) {
+  const scelto = ordine?.posto?.[p?.chiave];
+  return elencoReparti(aree, ordine).some((r) => r.id === scelto) ? scelto : areaDi(p, aree);
+}
+
+// Il file dell'ordine col progetto in un altro reparto, scelto da un menu (#8087): in fondo a chi la persona ha ordinato a
+// mano, al suo posto alfabetico dove non ha ordinato niente.
+export function inReparto(d, chiave, area, naturale) {
+  const o = leggiOrdine(d);
+  for (const k of Object.keys(o.ordine)) o.ordine[k] = o.ordine[k].filter((x) => x !== chiave);
+  if (o.ordine[area]?.length) o.ordine[area].push(chiave);
+  if (area === naturale) delete o.posto[chiave];
+  else o.posto[chiave] = area;
+  return { versione: 1, ...o };
+}
+
 // Le operazioni sui reparti (#7957), anche queste a partire dal file letto adesso. null: non c'è niente da scrivere.
 // Un nome vuoto rimette quello di serie; un reparto creato a mano non ne ha uno, e il nome vuoto non vale.
 export function rinominaReparto(d, id, titolo) {

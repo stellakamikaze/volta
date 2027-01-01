@@ -5,6 +5,7 @@
 // (dopo una rinumerazione), la CLI si ferma invece di scrivere sul todo sbagliato.
 
 export const CHI = [["io", "Arturo"], ["tu", "Tu"], ["decidi", "Decidi tu, poi Arturo"]];
+export const PRIORITA = [["alta", "Alta"], ["media", "Media"], ["bassa", "Bassa"]];
 export const QUANDO = [["oggi", "Oggi"], ["settimana", "Questa settimana"], ["più avanti", "Più avanti"]];
 
 const atteso = (t) => `--titolo-atteso=${t.titolo}`;
@@ -32,15 +33,35 @@ export const inizia = (t) => (t.stato === "in corso" ? null : { argv: ["inizia",
 // Il contrario di inizia: il todo torna da fare. Anche quando la sessione del piano non nasce (pianoSu di todo.js).
 export const riprendi = (t) => ({ argv: ["riprendi", String(t.id), atteso(t)], esito: "Di nuovo da fare" });
 
+// Dalla vista dei progetti (#8087): un todo chiuso o scartato torna da fare, e uno va in un altro progetto. `meta`: una di
+// mete() in linee-logica.js.
+export const riapri = (t) => ({ argv: ["ripristina", String(t.id), atteso(t), "--", "da fare"], esito: "Di nuovo da fare" });
+export const sposta = (t, meta) => ({ argv: ["modifica", String(t.id), atteso(t), "--progetto", meta.k, ...(meta.sotto ? ["--sotto", meta.sotto] : [])], esito: `Spostato in ${meta.nome}` });
+
+// "2027-01-10" come si scrive a mano: 10/1/2027.
+const aMano = (g) => (g ? g.slice(0, 10).split("-").reverse().map(Number).join("/") : "");
+
+// Il menu in più di un todo della vista dei progetti: solo lì la fonte sa prendere titolo, scadenza, priorità e progetto.
+function delCentro(t) {
+  const modifica = (...a) => ["modifica", String(t.id), atteso(t), ...a];
+  return [
+    { id: "titolo", gruppo: "Il todo", etichetta: "Rinomina…", esito: "Rinominato", chiede: { domanda: "Il titolo nuovo", obbligo: true, valore: t.titolo }, argv: (testo) => modifica("--titolo", testo) },
+    { id: "scadenza", gruppo: "Il todo", etichetta: t.scadenza ? "Cambia la scadenza…" : "Metti una scadenza…", esito: "Scadenza cambiata",
+      chiede: { domanda: `Entro quando? 10/1, domani, venerdì.${t.scadenza ? " Vuoto la toglie" : ""}`, obbligo: !t.scadenza, valore: aMano(t.scadenza) }, argv: (testo) => modifica("--scadenza", testo) },
+    { id: "sposta", gruppo: "Il todo", etichetta: "Sposta in un altro progetto…", apre: "sposta" },
+    ...PRIORITA.filter(([p]) => p !== t.priorita).map(([p, etichetta]) => ({ id: `priorita-${p}`, gruppo: "Priorità", etichetta, esito: `Priorità ${p}`, argv: () => modifica("--priorita", p) })),
+  ];
+}
+
 // I gesti del menu di una riga, nell'ordine in cui compaiono. Ognuno:
 // { id, gruppo, etichetta, argv(testo), esito, chiede? }. Con `chiede` il menu mostra un campo
 // prima di scrivere: { domanda, obbligo } (obbligo: senza testo il gesto non parte).
 export function azioni(t) {
-  const out = [];
+  const out = t.centro ? delCentro(t) : [];
   for (const [chi, etichetta] of CHI) {
     if (chi === t.chi) continue;
     // Un todo da fare dato a Claude parte subito (1/12/2026, #6981); uno fermo aspetta qualcosa e non parte.
-    const parte = chi === "io" && t.stato === "da fare";
+    const parte = chi === "io" && t.stato === "da fare" && !(t.centro && !t.slug);
     out.push({ id: `chi-${chi}`, gruppo: "Chi lo fa", etichetta: parte ? "Arturo, e parte subito" : etichetta, esito: parte ? "Dato ad Arturo: parte ora" : `Ora lo fa: ${etichetta}`, parte,
       argv: () => ["modifica", String(t.id), atteso(t), "--chi", chi] });
   }

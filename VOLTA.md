@@ -481,6 +481,19 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   già sull'anteprima, `arturo.menuprogetto-<slug>` apre il menu del tasto destro di un progetto della colonna
   e `arturo.menutessera-<slug>` quello di una tessera di ⌘T. Mai `uniscivai` in una prova sui dati veri. Il
   comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `progetti-logica.js`. Banchi HZ177, HZ178 e HZ192.
+- La vista Linee (1/1/2027, #8087, da rivedere il 1/2/2027): accanto al titolo Progetti l'interruttore Tessere | Linee. Una riga per
+  progetto: il lavoro delle ultime 14 settimane è una linea più o meno spessa, a destra di oggi ci sono tappe o scadenze, e le righe sono
+  divise per ritmo. I dati li scrive `pm/progetti/centro/dati.py` nella cartella di Claude (`cache/centro-dati.json`, al più 1 MiB, il tetto
+  di `readTextFile`): dove lo script non c'è, l'interruttore non si mostra. All'apertura i dati più vecchi di dieci minuti si rifanno. I calcoli
+  stanno in `linee-logica.js`, il disegno in `linee.js`, con tracciati nativi (`window.paint_path`): 51 righe in una dozzina di ms. Evento
+  d'uso `linee`. Un clic o Invio su una riga apre i Rami di quel progetto al posto dell'elenco (`rami-logica.js` e `rami.js`): un ramo per
+  filone o sottoprogetto, un punto per sessione, a destra tappe e todo; su e giù cambiano progetto, destra e sinistra la sessione, Esc torna
+  alle Linee. Destra e sinistra nelle Linee, o la freccia della riga, aprono i sottoprogetti. Su un todo dei Rami il puntatore mostra Fatto, Lavoraci e
+  Altro; un clic o il tasto destro apre il menu, che qui ha anche Rinomina, Scadenza, Priorità e Sposta in un altro progetto
+  (`spostatodo.js`): voci di `azioni.js` solo per i todo con `centro`, perché le altre fonti possono non conoscere quegli argomenti di
+  `arturo todo modifica`. In fondo "Chiusi da poco" con Riapri. Il tasto destro su una riga, o Altro nei Rami, apre il menu del progetto, col
+  reparto (`arturo.reparto-sposta-…`); una voce senza scheda si rinomina e basta (`dati.py --nome`). Dopo ogni comando i dati si rifanno
+  con `--adesso` (tre secondi) e la riga toccata resta spenta. Banchi HZ744, HZ745 e HZ746, scenario S27. Per la finestra di prova: i due file nella casa finta, con progetti inventati.
 - Più progetti insieme (26/11/2026, #6681): nella schermata Progetti (⌘T) ⌘-clic (Ctrl-clic su Windows) sceglie
   o toglie una tessera, Maiusc-clic sceglie l'intervallo dall'ultima scelta, Maiusc+Spazio la tessera sotto il
   cursore, Esc svuota la scelta. Con una scelta il clic semplice sceglie invece di aprire, e la barra della

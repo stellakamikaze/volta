@@ -18,6 +18,7 @@ import { apriMenuTessera } from "./menusessione.js";
 import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, comandoLottoProva, comandoRinomina, MISCELLANEA } from "./progetti-logica.js";
 import { sa } from "./sessioni.js";
 import { apriLotto } from "./lotto.js";
+import { Linee } from "./linee.js";
 
 // La figura della ricerca senza risultati, in due copie coi colori scritti dentro (resvg non legge le
 // variabili CSS): si sceglie dalla luminosità dello sfondo del tema. La misura è quella dell'SVG.
@@ -70,8 +71,11 @@ export class Casa {
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; this.acceso = null; cx.notify(); });
     // la stessa regola del clic: con una selezione Invio sceglie o toglie, non apre una conversazione (#7506)
-    this.input.on("submit", (_e, cx) => { if (this.premi(cx)) return; const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
+    this.input.on("submit", (_e, cx) => { if (this.premi(cx)) return; if (this.linee.attiva()) return this.linee.invio(cx); const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
     this.handle = cx.focus_handle();
+    // la seconda vista dei progetti, con l'interruttore accanto al titolo (#8087)
+    this.linee = new Linee(this);
+    this.linee.apri(cx);
     // Niente terminale() qui: la parte nasce la prima volta che si mostra, cioè a ⌘T, e la rimanderebbe
     // subito al terminale. Il ritorno al terminale all'avvio lo fa la barra (barra.js, init).
     this.leggiImmagini(cx);
@@ -84,13 +88,14 @@ export class Casa {
   // tocca durante un disegno: i segni nuovi si seguono in un giro a parte, subito dopo.
   guarda(cx) {
     const lt = shared("arturo.lotto"), rn = shared("arturo.rinomina.fatto");
-    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|");
+    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|") + this.linee.segno();
     if (segni === this.segni) return;
     this.segni = segni;
     cx.timer.after(0, (cx) => this.segui(cx));
   }
 
   segui(cx) {
+    this.linee.segui(cx);
     // a lotto finito (#6681) i progetti passati escono dalla selezione: le loro tessere non ci sono più
     const lt = shared("arturo.lotto");
     if (lt?.quando && lt.quando !== this.lottoVisto && lt.stato !== "corso") {
@@ -108,12 +113,14 @@ export class Casa {
     const a = shared("arturo.casa.apri") ?? 0;
     if (a === this.aperta) return;
     this.aperta = a;
+    this.linee.rami.chiudi();
     this.acceso = null;
     this.filtro = "";
     this.at = 0;
     this.scelti = new Set();
     this.input.set_value("");
     this.input.focus();
+    this.linee.apri(cx);
     cx.notify();
   }
 
@@ -182,7 +189,8 @@ export class Casa {
   render(cx) {
     this.guarda(cx);
     const t = theme();
-    const l = this.elenco();
+    const linee = this.linee.attiva();
+    const l = linee ? this.linee.elenco(this.filtro) : this.elenco();
     this.at = Math.max(0, Math.min(this.at, l.length - 1));
     const lw = shared("arturo.casa.larghezza") ?? 0;
     const col = colonne(lw);
@@ -306,6 +314,7 @@ export class Casa {
       .on_action("pulsanti.avanti", (_e, cx) => this.gira(1, cx))
       .on_action("pulsanti.indietro", (_e, cx) => this.gira(-1, cx))
       .on_key_down((e, cx) => {
+        if (this.linee.tasto(e.key, cx)) return cx.stop_propagation();
         // Esc con una selezione la svuota; senza, torna al terminale come prima
         if (e.key === "escape") {
           if (this.scelti.size) this.scelti = new Set();
@@ -322,28 +331,33 @@ export class Casa {
           this.scelta(cx);
           return;
         }
-        const dopo = passo(this.at, e.key, l.length, col);
+        const dopo = passo(this.at, e.key, l.length, linee ? 1 : col);
         if (dopo === this.at && !["left", "right", "up", "down"].includes(e.key)) return;
         // a destra e a sinistra il cursore del campo vince finché c'è testo: le frecce muovono le tessere
         // solo col campo vuoto
         if ((e.key === "left" || e.key === "right") && this.filtro) return;
         this.at = dopo;
         this.acceso = null;
+        if (linee) this.linee.mostra(this.filtro, dopo);
         cx.stop_propagation();
         cx.notify();
       })
-      .child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
+      // coi Rami di un progetto davanti la testata è la loro (rami.js)
+      .when(!this.linee.dentro(), (el) => el.child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
         .child(h_flex().items_center().gap(SPAZIO.l)
-          .child(div().flex_1().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
+          .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
+          .when(this.linee.ci, (el) => el.child(this.linee.interruttore(t)))
+          .child(div().flex_1())
           // Con una scelta la barra prende anche il posto di Nuovo progetto e Cerca doppioni: accanto a loro usciva
           // dal bordo a 1280 px, e Rinomina ed Elimina non si vedevano (26/11/2026, S8 della prova dal vero).
           .when(!n && sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
-          .when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
-          .child(n ? barra : aiuto))
+          .when(!n && !linee && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
+          .child(n ? barra : linee ? this.linee.legenda(t, lw) : aiuto))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("search")).size(ICONA_MISURA.grande).text_color(t.muted))
-          .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground))))
-      .child(div().id("casa-tessere").flex_1().overflow_y_scroll().px(SPAZIO.xxl).pb(SPAZIO.xxl)
+          .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))))
+      .when(linee, (el) => el.child(this.linee.corpo(this.filtro, this.at, lw)))
+      .child(div().id("casa-tessere").when(!linee, (el) => el.flex_1()).when(!linee, (el) => el.pb(SPAZIO.xxl)).overflow_y_scroll().px(SPAZIO.xxl)
         .on_size_change((m) => {
           // 48: il margine a destra e a sinistra; 8 in più per la barra di scorrimento e gli arrotondamenti,
           // che altrimenti mandano a capo l'ultima tessera della riga (12/11/2026, scatto di hzp)
@@ -351,7 +365,7 @@ export class Casa {
           const lw = Math.max(0, Math.floor(m.width) - SPAZIO.xxl * 2 - 8);
           if (shared("arturo.casa.larghezza") !== lw) setShared("arturo.casa.larghezza", lw);
         })
-        .child(l.length
+        .child(linee ? div() : l.length
           ? h_flex().flex_wrap().gap(GAP).items_start().children(l.map(tessera))
           : vuoto));
   }

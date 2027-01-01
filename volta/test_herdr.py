@@ -1277,6 +1277,12 @@ HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero)
 HZ742 Esc e il clic fuori, con qualcosa da perdere, avvisano, e solo il secondo chiude (#8085 e #8089, 1/1/2027, con Su cosa
       lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri): senza la regola del dialogo e senza `modal` li
       prende Herdr, che chiude al primo colpo. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
+HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.js e linee.js veri): una riga per ogni progetto del
+      file dei dati, divisi per ritmo; senza dati.py niente interruttore; filtro anche sui sottoprogetti; una tappa toglie le scadenze.
+HZ746 i todo e il menu di un progetto dai Rami (#8087, 1/1/2027, con node e le parti vere): argomenti di ogni comando, riga spenta
+     finché i dati non sono rifatti, spostamento, riapertura, reparto, e la voce senza scheda che si rinomina e basta.
+HZ745 i Rami di un progetto (#8087, 1/1/2027, con node, casa.js, linee.js e rami.js veri): clic e Invio su una riga li aprono, Esc
+      torna sulla stessa riga; destra e sinistra aprono i sottoprogetti nelle Linee; un ramo per sottoprogetto o filone, coi suoi todo.
 HZ743 il nome di un progetto senza titolo (#8085, 1/1/2027, con node): le parole comuni restano minuscole ("Vasi di
       terra"), le sigle di due lettere no, e dati.js e sessioni.js danno lo stesso nome.
 HZ361 la lista della sessione davanti nel pannello Da fare (#7778, 23/12/2026), con node e il pannello vero: in testa solo
@@ -17575,7 +17581,7 @@ def hz189(repo: Path, casa: Path) -> str | None:
     """Cerca doppioni (#6188): il pulsante nella schermata Progetti, il dialogo, la barra. La revisione propone e non unisce."""
     mod = repo / "shared/volta/mods/arturo"
     for file, pezzi in (
-        ("casa.js", ('.when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))',
+        ("casa.js", ('.when(!n && !linee && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))',
                      "      .on_click(() => run(comando))", "const pulsante = (id, icona, testo, comando) => h_flex().id(id)")),
         ("main.js", ('import { Doppioni } from "./doppioniui.js";', "doppioni: Doppioni, unisci: Unisci,")),
         ("barra.js", ('else if (c === "doppioni") apriDoppioni();',
@@ -20593,7 +20599,7 @@ def hz221(repo: Path, casa: Path) -> str | None:
                           (".when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ??", "un'azione spenta della barra non dice perché"),
                           ("unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),", "con più progetti Unisci non apre il dialogo del lotto"),
                           ("const svuota = (cx) => { this.scelti = new Set(); this.acceso = null; cx.notify(); };", "Annulla non svuota la selezione"),
-                          (".child(n ? barra : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto"),
+                          (".child(n ? barra : linee ? this.linee.legenda(t, lw) : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto"),
                           ("this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;", "nata dal primo ⌘T, la parte Casa non dà il fuoco al campo")):
         if pezzo not in c:
             return f"casa.js: {perche}"
@@ -24224,6 +24230,7 @@ const base = {
   exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null, writeTextFile: async () => {},
   nextCommand: mai, watchFolder: mai, openOverlay: () => {}, closeOverlay: () => {}, setAgentOrder: () => {},
 };
+globalThis.window ??= { paint_path: () => elemento("path") };
 export const chiama = (nome) => (...a) => (G.f[nome] ?? base[nome] ?? (() => null))(...a);
 
 // Un elemento che registra i figli, l'id e le funzioni date ai suoi metodi.
@@ -24312,7 +24319,7 @@ def mod_intero(repo: Path, mod: Path, sorgente: Path | None = None) -> None:
         for n in sorted(quali):
             righe.append(f"export const {n} = " + (f'chiama("{n}");' if pacchetto == "herdr"
                          else "class {};" if n == "View" else "Campo;" if n == "InputState" else "Righe;" if n == "TextareaState"
-                         else f'{{ new: () => elemento("{n}") }};' if n[0].isupper() else f'() => elemento("{n}");'))
+                         else f'{{ fill: () => elemento("{n}"), stroke: () => elemento("{n}"), solid: () => elemento("{n}"), new: () => elemento("{n}") }};' if n[0].isupper() else f'() => elemento("{n}");'))
         (cartella / "index.js").write_text("\n".join(righe) + "\n", encoding="utf-8")
 
 
@@ -25266,6 +25273,7 @@ class Campo { set_value() {} on() {} focus() {} value() { return ""; } }
 export const InputState = { new: () => new Campo() };
 export const Input = { new: el };
 export const div = el, svg = el, h_flex = el, v_flex = el;
+export const ScrollHandle = { new: () => ({ scroll_to_item() {} }) };
 """
 
 PROVA_TASTI_MENU = r"""
@@ -33946,7 +33954,218 @@ def hz743(repo: Path, casa: Path) -> str | None:
     return None if d[2:] == ["Vasi di terra", "Senza nome"] else f"bello: {d[2:]}"
 
 
-PROVE_PYTHON: dict = {"HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_LINEE = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Casa } = await import("./casa.js");
+const L = await import("./linee-logica.js");
+const sett = (...fine) => [...Array(14 - fine.length).fill(0), ...fine];
+const p = (k, nome, piu = {}) => ({ k, slug: k, nome, stato: "va", riga: `riga di ${nome}`, calcolato: false, riassunto: "", aperti: 1, scaduti: 0, chiusi: sett(1, 1, 1, 1), sess_sett: sett(),
+  ultimo: "2026-12-31", tappe: [], scad: [], sotto: [], ...piu });
+const dati = { versione: 1, oggi: "2027-01-01", letto: "2001-01-01 10:00", dal: "2026-09-28", settimane: 14, progetti: [
+  p("due-monti", "Due monti", { chiusi: sett(1, 1, 1, 1, 9, 9, 9, 9), scaduti: 1, scad: [["2026-12-20", "a", 1, "tu", null], ["2027-01-10", "b", 2, "tu", "orto"], ["2027-01-10", "c", 3, "tu", null], ["2027-03-10", "d", 4, "tu", null]],
+    sotto: [{ slug: "orto", nome: "Orto dei gufi", aperti: 1, tuoi: 1, scaduti: 0, chiusi: sett(2), nati: sett(), ultimo: "2026-12-31", sess_sett: sett(1) }] }),
+  p("tettorosso", "Tettorosso", { ultimo: "2026-11-01", chiusi: sett() }),
+  p("porto-ombra", "Porto ombra", { chiusi: sett(2, 2, 2, 2, 2, 2, 2, 2), tappe: [[false, "31/1/2027 (ipotesi)", "prima", "x"], [false, "senza data", "no", "x"]], scad: [["2027-01-10", "e", 5, "tu", null]] })] };
+G.f.exec = async (_c, a) => { (G.lanci ??= []).push(a.join(" ")); return { code: 0, stdout: '"/claude"', stderr: "" }; };
+let script = false;
+G.f.readTextFile = async (f) => (f.endsWith("centro/dati.py") ? (script ? "x" : null) : f.endsWith("centro-dati.json") ? JSON.stringify(dati) : null);
+G.shared["arturo.capacita"] = { arturo: true };
+G.shared["arturo.casa.progetti"] = [{ chiave: "due-monti", titolo: "Due monti" }];
+G.shared["arturo.casa.larghezza"] = 1100;
+const out = {};
+const senza = new Casa(); senza.init({}, cx); await passa(50);
+G.shared["arturo.casa.vista"] = "linee";
+out.senza = [Boolean(trovaId(senza.render(cx), "casa-viste")), Boolean(trovaId(senza.render(cx), "casa-due-monti"))];
+script = true;
+const c = new Casa(); c.init({}, cx); await passa(50);
+const e = c.render(cx);
+out.righe = trovaId(e, "linee-elenco").__x.figli.map((x) => x.__x.id);
+out.nomi = testi(trovaId(e, "li-tettorosso")).concat(testi(trovaId(e, "li-due-monti")));
+out.tessere = Boolean(trovaId(e, "casa-due-monti"));
+out.rifatti = (G.lanci ?? []).filter((x) => x.includes("dati.py")).length;
+c.filtro = "gufi"; out.filtro = trovaId(c.render(cx), "linee-elenco").__x.figli.map((x) => x.__x.id);
+c.filtro = "";
+trovaId(c.render(cx), "casa").__x.su.on_key_down({ key: "down", modifiers: {} }, cx); out.giu = c.at;
+trovaId(c.render(cx), "casa-vista-tessere").__x.su.on_click({}, cx);
+out.torna = [G.shared["arturo.casa.vista"], Boolean(trovaId(c.render(cx), "casa-due-monti"))];
+const k = L.leggiCentro(JSON.stringify(dati)), m = L.misure(1100, k), s = (i) => L.segni(k.progetti[i], m, k);
+out.segni = [s(0).scadenze.length, s(0).scaduto, s(2).tappe.length, s(2).scadenze.length];
+out.ordine = L.posto("2026-10-01", m, k) < m.oggi && m.oggi < L.posto("2027-01-10", m, k) && L.posto("2029-01-01", m, k) <= m.disegno;
+out.versione = L.leggiCentro('{"versione":2,"progetti":[]}');
+out.sotto = k.progetti[0].sotto[0].scad.length;
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz744(repo: Path, casa: Path) -> str | None:
+    """La vista Linee dei progetti: tutti i progetti del file, divisi per ritmo, e niente interruttore senza lo script (#8087)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_LINEE)
+    if d is None:
+        return motivo
+    attesi = {"senza": [False, True], "righe": ["li-s-accelera", "li-due-monti", "li-s-regge", "li-porto-ombra", "li-s-fermo", "li-tettorosso"],
+              "nomi": ["Tettorosso", "Fermo da 61 giorni", "Due monti", "Riga di Due monti"], "tessere": False, "filtro": ["li-s-accelera", "li-due-monti", "li-due-monti/orto"],
+              "giu": 1, "torna": ["tessere", True], "segni": [2, True, 1, 0], "ordine": True, "versione": None, "sotto": 1, "rifatti": 1}
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"vista Linee, {k}: {d.get(k)}, atteso {v}"
+    return None
+
+
+PROVA_RAMI = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Casa } = await import("./casa.js");
+const L = await import("./linee-logica.js");
+const R = await import("./rami-logica.js");
+const sett = (...fine) => [...Array(14 - fine.length).fill(0), ...fine];
+const s = (giorno, filone, sotto = null, ora = "10:00") => [giorno, ora, filone, `fatto il ${giorno}`, "il passo dopo", sotto ?? "due-monti", sotto];
+const p = (k, nome, piu = {}) => ({ k, slug: k, nome, stato: "va", riga: `riga di ${nome}`, calcolato: false, riassunto: "", aperti: 1, scaduti: 0, chiusi: sett(1, 1, 1, 1), sess_sett: sett(),
+  ultimo: "2026-12-31", tappe: [], scad: [], sotto: [], sess: [], todo: [], ...piu });
+const q = (slug, nome, chiusi) => ({ slug, nome, aperti: 1, tuoi: 1, scaduti: 0, chiusi, nati: sett(), ultimo: "2026-12-31", sess_sett: sett() });
+const dati = { versione: 1, oggi: "2027-01-01", letto: "2027-01-01 10:00", dal: "2026-09-28", settimane: 14, progetti: [
+  p("due-monti", "Due monti", { chiusi: sett(1, 1, 1, 1, 9, 9, 9, 9), sotto: [q("orto", "Orto dei gufi", sett(1)), q("vasi", "Vasi di terra", sett(2, 2))],
+    tappe: [[false, "31/1/2027 (ipotesi)", "Piantare i meli", "x"]], risultato: "i meli danno frutti · entro 31/5/2027",
+    sess: [s("2026-11-20", "due-monti"), s("2026-11-21", "pozzo"), s("2026-12-18", "recinto"), s("2026-12-19", "recinto"), s("2026-12-20", "semina", "orto"), s("2026-12-28", "potatura", "orto"), s("2026-12-30", "forno", "vasi"), s("2026-12-31", "due monti")],
+    todo: [["7", "Comprare la rete", "claude", null, "Da fare", "Alta", "Backlog", null], ["8", "Potare", "tu", "2026-12-20", "Da fare", "Alta", "Settimana", "orto"], ["9", "Concimare", "decidi", "2027-01-20", "Da fare", "Alta", "Settimana", null]] }),
+  p("porto-ombra", "Porto ombra") ] };
+G.f.exec = async () => ({ code: 0, stdout: '"/claude"', stderr: "" });
+G.f.readTextFile = async (f) => (f.endsWith("centro/dati.py") ? "x" : f.endsWith("centro-dati.json") ? JSON.stringify(dati) : null);
+G.shared["arturo.capacita"] = { arturo: true };
+G.shared["arturo.casa.vista"] = "linee";
+G.shared["arturo.casa.larghezza"] = 1100;
+G.shared["arturo.rami.misura"] = "760x520";
+const c = new Casa(); c.init({}, cx); await passa(50);
+let fuoco = null; c.handle = { focus() { fuoco = "schermata"; } }; c.input.focus = () => { fuoco = "campo"; };
+const vede = (id) => Boolean(trovaId(c.render(cx), id)), premi = (id) => trovaId(c.render(cx), id).__x.su.on_click({}, cx);
+const batti = (key) => trovaId(c.render(cx), "casa").__x.su.on_key_down({ key, modifiers: {} }, cx);
+const righe = () => trovaId(c.render(cx), "linee-elenco").__x.figli.map((x) => x.__x.id).filter((x) => !x.startsWith("li-s-"));
+const out = {};
+out.chiuso = righe();
+batti("right"); out.aperto = righe();
+batti("down"); batti("left"); out.richiuso = [righe().length, c.at];
+premi("li-f-due-monti"); out.freccia = [righe().length, vede("rami")];
+premi("li-f-due-monti");
+premi("li-due-monti");
+out.entrato = [vede("rami"), vede("linee"), vede("casa-viste"), fuoco];
+out.avanti = testi(trovaId(c.render(cx), "rami-avanti"));
+out.letta = testi(trovaId(c.render(cx), "rami-lettura"));
+batti("left"); out.prima = testi(trovaId(c.render(cx), "rami-lettura"))[0];
+premi("rm-r-4"); out.sotto = [c.linee.rami.k, testi(trovaId(c.render(cx), "rami-testata"))[1], testi(trovaId(c.render(cx), "rami-avanti"))];
+batti("escape"); await passa(5);
+out.uscito = [vede("rami"), righe(), c.elenco && c.linee.elenco("")[c.at].k, fuoco, G.fatti.length];
+c.input.h.submit({}, cx); out.invio = c.linee.rami.k;
+batti("up"); batti("up"); out.su = c.linee.rami.k;
+batti("escape"); batti("escape"); out.terminale = c.linee.rami.k;
+const k = L.leggiCentro(JSON.stringify(dati)), d = R.disegno(k.progetti[0], k, 760, 520);
+out.rami = d.rami.map((r) => [r.nome, r.sess.length, r.viva, Boolean(r.sotto)]);
+out.tronco = d.tronco.reduce((n, x) => n + x.n, 0);
+out.stretto = [R.filoni(k.progetti[0], k.oggi, 2).rami.map((r) => r.nome), R.filoni(k.progetti[0], k.oggi, 2).minori, R.disegno(k.progetti[0], k, 100, 520)];
+out.dentro = d.rami.every((r) => r.nomeX >= 0 && r.nomeX + r.largo <= 760 && r.y > 20 && r.y < d.suolo);
+out.vuoto = R.disegno(k.progetti[1], k, 760, 520).generale;
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz745(repo: Path, casa: Path) -> str | None:
+    """I Rami di un progetto e i sottoprogetti nelle Linee: clic, Invio, frecce ed Esc, coi rami e i todo giusti (#8087)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RAMI)
+    if d is None:
+        return motivo
+    tutte = ["li-due-monti", "li-due-monti/vasi", "li-due-monti/orto", "li-porto-ombra"]
+    attesi = {"chiuso": ["li-due-monti", "li-porto-ombra"], "aperto": tutte, "richiuso": [2, 0], "freccia": [4, False],
+              "entrato": [True, False, False, "schermata"],
+              "avanti": ["Le tappe", "Piantare i meli", "31 gen, ipotesi", "I meli danno frutti", "entro 31/5/2027", "Todo", "3", "Aggiungi", "Potare", "scaduto il 20 dic · tocca a te",
+                         "Concimare", "entro il 20 gen · decidi tu", "Comprare la rete", "lo fa Arturo"],
+              "letta": ["Due monti", "31 dic, ieri", "fatto il 2026-12-31", "Poi: il passo dopo"], "prima": "Forno",
+              "sotto": ["due-monti/orto", "Orto dei gufi", ["Todo", "1", "Aggiungi", "Potare", "scaduto il 20 dic · tocca a te"]],
+              "uscito": [False, tutte, "due-monti/orto", "campo", 0], "invio": "due-monti/orto", "su": "due-monti", "terminale": None,
+              "rami": [["Pozzo", 1, False, False], ["Recinto", 2, True, False], ["Orto dei gufi", 2, True, True], ["Vasi di terra", 1, True, True]], "tronco": 2,
+              "stretto": [["Orto dei gufi", "Vasi di terra"], 2, None], "dentro": True, "vuoto": "Nessuna sessione salvata in queste settimane"}
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"Rami, {k}: {d.get(k)}, atteso {v}"
+    return None
+
+
+PROVA_GESTIONE = PROVA_RAMI.split("const out = {};")[0].replace("const c = new Casa()", """
+Object.assign(dati.progetti[0], { rinomina: "due-monti", chiusi_recenti: [["2026-12-30", 20, "Zappare", null], ["2026-12-29", 21, "Seminare", "orto"]], scartati: [["2026-12-31", 22, "Recintare", "orto"]] });
+Object.assign(dati.progetti[1], { k: "area:Porto", slug: null, rinomina: null, todo: [["30", "Varare", "tu", null, "In corso", "Bassa", "Oggi", null]] });
+const chiamate = []; let codice = 0, rifatti = 0, aperti = [];
+G.f.exec = async (_c, a) => { const r = a.join(" "); if (r.includes("dati.py")) { rifatti += 1; chiamate.push(["dati", ...a.slice(1)]); await cx.sleep(3000); return { code: 0, stdout: "", stderr: "" }; }
+  const i = a.indexOf("todo"); if (i >= 0) { chiamate.push(a.slice(i + 1)); return { code: codice, stdout: "{}", stderr: codice ? "no" : "" }; } return { code: 0, stdout: '"/claude"', stderr: "" }; };
+G.f.openOverlay = (o) => { aperti.push(o.props); return "o"; };
+const c = new Casa()""") + r"""
+const { Azioni } = await import("./menu.js");
+const { SpostaTodo } = await import("./spostatodo.js");
+const { MenuProgetto } = await import("./menusessione.js");
+const { leggiComandoReparto } = await import("./repartomenu.js");
+const { inReparto } = await import("./reparti.js");
+const { instrada } = await import("./comandi.js");
+const out = {}, sopra = (id) => trovaId(c.render(cx), id).__x.su.on_hover(true, cx);
+const parla = async (P, pr, f) => { G.f.props = () => pr; const d = new P(); d.init({}, cx); await f(d); await passa(50); G.f.props = () => ({}); return d; };
+const presi = () => chiamate.splice(0).filter((x) => x[0] !== "dati");
+premi("li-due-monti"); presi();
+sopra("rm-t-7"); out.comandi = ["rm-fatto-7", "rm-lavora-7", "rm-altro-7"].map(vede);
+premi("rm-fatto-7"); sopra("rm-t-7"); out.spenta = vede("rm-fatto-7");
+await passa(50); c.render(cx); await passa(50); out.rifatto = chiamate.filter((x) => x[0] === "dati"); out.fatto = presi(); out.ancora = vede("rm-fatto-7");
+await passa(4000); sopra("rm-t-7"); out.tornata = vede("rm-fatto-7");
+codice = 2; premi("rm-fatto-7"); await passa(50); sopra("rm-t-7"); out.nonRiuscito = vede("rm-fatto-7"); codice = 0;
+c.render(cx); await passa(9000); presi(); G.fatti.length = 0;
+sopra("rm-t-9"); premi("rm-lavora-9"); out.lavoraci = instrada(G.fatti.at(-1)[0].slice(7));
+premi("rami-aggiungi"); out.aggiungi = aperti.at(-1);
+await passa(9000); c.linee.rami.riletto();
+premi("rm-t-8"); const menu = aperti.at(-1);
+out.item = menu.todo; out.mete = menu.mete.map((m) => [m.k, m.sotto]);
+const gesto = async (id, testo) => { await parla(Azioni, { ...menu, overlay: 1 }, (d) => { const v = d.voci.find((x) => x.id === id); d.scegli(v, cx); out[`campo-${id}`] = d.scelta ? d.input.value() : null; if (d.scelta) { d.input.set_value(testo); d.conferma(cx); } }); return presi(); };
+out.titolo = await gesto("titolo", "Potare i meli"); out.uguale = await gesto("titolo", "Potare"); out.scadenza = await gesto("scadenza", ""); out.priorita = await gesto("priorita-bassa");
+aperti = []; await gesto("sposta"); out.dialogo = aperti[0]?.parte;
+await parla(SpostaTodo, { ...aperti[0], overlay: 1 }, (d) => { out.senzaQui = d.scelte().map((m) => m.nome); d.input.set_value("vasi"); d.vai(d.scelte()[0], cx); }); out.sposta = presi();
+await passa(9000); c.render(cx); await passa(9000); presi();
+premi("rami-chiusi"); out.chiusi = testi(trovaId(c.render(cx), "rami-avanti")).slice(-8);
+sopra("rm-t-22"); premi("rm-riapri-22"); await passa(50); out.riapri = presi();
+await passa(9000); presi(); rifatti = 0; G.shared["arturo.casa.progetti"] = [{ chiave: "due-monti", titolo: "Tre monti" }]; c.render(cx); await passa(50); c.render(cx); await passa(9000); out.rinominato = rifatti;
+G.shared["arturo.capacita"] = { arturo: true, unisci: true, elimina: true, rinomina: true };
+G.shared["arturo.reparti"] = { aree: { aree: [{ id: "campi", titolo: "Campi" }, { id: "mare", titolo: "Mare" }], di: { "due-monti": "campi" }, diProgetto: {} }, ordine: {}, progetti: [{ chiave: "due-monti", titolo: "Due monti", alias: [] }] };
+premi("rami-menu"); G.fatti.length = 0;
+await parla(MenuProgetto, { ...aperti.at(-1), overlay: 1 }, (d) => { out.voci = d.voci.map((v) => v.verbo); d.scegli(d.voci.find((v) => v.verbo === "reparto"), cx); out.reparti = d.voci.map((v) => v.testo); d.scegli(d.voci[0], cx); });
+out.reparto = leggiComandoReparto(instrada(G.fatti[0][0].slice(7)).arg);
+batti("escape"); await passa(5); trovaId(c.render(cx), "li-area:Porto").__x.su.on_mouse_down({}, cx);
+await parla(MenuProgetto, { ...aperti.at(-1), overlay: 1 }, (d) => { out.voce = d.voci.map((v) => v.verbo); d.scegli(d.voci[0], cx); });
+out.nome = [aperti.at(-1).parte, aperti.at(-1).centro];
+premi("li-area:Porto"); sopra("rm-t-30"); out.senzaSlug = [vede("rm-fatto-30"), vede("rm-lavora-30")];
+out.posto = [inReparto({ ordine: { mare: ["orto"] } }, "due-monti", "mare", "campi"), inReparto({ posto: { "due-monti": "mare" } }, "due-monti", "campi", "campi").posto];
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz746(repo: Path, casa: Path) -> str | None:
+    """I todo e il menu del progetto dai Rami: argomenti giusti per ogni comando, riga spenta, dati rifatti (#8087)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_GESTIONE)
+    if d is None:
+        return motivo
+    sul = lambda n, titolo, verbo, *coda: [[verbo, str(n), f"--titolo-atteso={titolo}", *coda]]
+    attesi = {"comandi": [True] * 3, "spenta": False, "fatto": sul(7, "Comprare la rete", "fatto"), "rifatto": [["dati", "--adesso"]], "ancora": False, "tornata": True, "nonRiuscito": True,
+              "campo-titolo": "Potare", "titolo": sul(8, "Potare", "modifica", "--titolo", "Potare i meli"), "uguale": [],
+              "campo-scadenza": "20/12/2026", "scadenza": sul(8, "Potare", "modifica", "--scadenza", ""), "priorita": sul(8, "Potare", "modifica", "--priorita", "bassa"),
+              "dialogo": "spostatodo", "mete": [["due-monti", None], ["due-monti", "orto"], ["area:Porto", None], ["due-monti", "vasi"]], "senzaQui": ["Due monti", "Porto ombra", "Vasi di terra"],
+              "sposta": sul(8, "Potare", "modifica", "--progetto", "due-monti", "--sotto", "vasi"),
+              "chiusi": ["Chiusi da poco", "3", "Recintare", "scartato il 31 dic", "Zappare", "fatto il 30 dic", "Seminare", "fatto il 29 dic"],
+              "riapri": sul(22, "Recintare", "ripristina", "--", "da fare"), "rinominato": 1,
+              "voci": ["apri", "contesto", "titolo", "reparto", "unisci", "elimina"], "reparti": ["Mare", "Altri"], "reparto": {"cosa": "sposta", "id": "mare", "progetto": "due-monti"},
+              "voce": ["nome"], "nome": ["rinominaprogetto", "area:Porto"], "senzaSlug": [True, False],
+              "posto": [{"versione": 1, "ordine": {"mare": ["orto", "due-monti"]}, "posto": {"due-monti": "mare"}, "nomi": {}, "nuovi": []}, {}]}
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"gestione dai Rami, {k}: {d.get(k)}, atteso {v}"
+    if (d["lavoraci"]["verbo"], d["lavoraci"]["arg"]["slug"], d["lavoraci"]["arg"]["id"]) != ("lavora-todo", "due-monti", 9) or d["aggiungi"] != {"parte": "nuovo", "progetto": "due-monti", "titolo": "Due monti"}:
+        return f"Lavoraci o Aggiungi vanno al progetto sbagliato: {d['lavoraci']} {d['aggiungi']}"
+    atteso = {"id": 8, "chi": "tu", "stato": "da fare", "quando": "settimana", "priorita": "alta", "sotto": "orto", "slug": "orto", "k": "due-monti", "centro": True}
+    return None if {k: d["item"].get(k) for k in atteso} == atteso else f"il todo dato al menu: {d['item']}"
+
+
+PROVE_PYTHON: dict = {"HZ746": hz746, "HZ745": hz745, "HZ744": hz744, "HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -34953,7 +35172,7 @@ VELENI = [
     ('HZ188', 'shared/volta/mods/arturo/operazioni.js', '${detto.esito}.`, level: "warning" });\n  return false;', '${detto.esito}.`, level: "warning" });\n  return true;'),
     ('HZ188', 'shared/volta/mods/arturo/operazioni.js', 'export const fileDoppioni = () => `${appHome()}/doppioni-scartati.json`;', 'export const fileDoppioni = () => `${appHome()}/doppioni.json`;'),
     ('HZ189', 'shared/volta/mods/arturo/casa.js', '      .on_click(() => run(comando))\n', ''),
-    ('HZ189', 'shared/volta/mods/arturo/casa.js', '.when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni"', '.when(!n, (el) => el.child(pulsante("casa-doppioni"'),
+    ('HZ189', 'shared/volta/mods/arturo/casa.js', '.when(!n && !linee && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni"', '.when(!n, (el) => el.child(pulsante("casa-doppioni"'),
     ('HZ189', 'shared/volta/mods/arturo/barra.js', '    else if (c === "doppioni") apriDoppioni();\n', ''),
     ('HZ189', 'shared/volta/mods/arturo/barra.js', 'this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b)));', 'this.lungo(c, cx, () => null);'),
     ('HZ189', 'shared/volta/mods/arturo/main.js', 'compito: Compito, doppioni: Doppioni, unisci: Unisci,', 'compito: Compito, unisci: Unisci,'),
@@ -36928,6 +37147,20 @@ VELENI += [  # dialoghi
 ]
 
 VELENI += [  # python
+    ('HZ746', 'shared/volta/mods/arturo/rami.js', "x.titolo))) this.via.delete(x.id);", "x.titolo))) ;"),
+    ('HZ746', 'shared/volta/mods/arturo/linee.js', "      this.rami.riletto();\n", ""),
+    ('HZ746', 'shared/volta/mods/arturo/casa.js', ' + this.linee.segno()', ''),
+    ('HZ746', 'shared/volta/mods/arturo/linee-logica.js', "!(m.k === qui?.k && m.sotto === (qui?.sotto ?? null)) && ", ""),
+    ('HZ746', 'shared/volta/mods/arturo/menu.js', "    if (testo === v.chiede.valore) return this.chiudi();   // niente è cambiato\n", ""),
+    ('HZ746', 'shared/volta/mods/arturo/reparti.js', "  if (o.ordine[area]?.length) o.ordine[area].push(chiave);\n", ""),
+    ('HZ745', 'shared/volta/mods/arturo/linee.js', '      if (key === "escape") this.esci(cx);', '      if (key === "escape") return false;'),
+    ('HZ745', 'shared/volta/mods/arturo/linee.js', "    if (padre) this.aperti.add(padre);\n", ""),
+    ('HZ745', 'shared/volta/mods/arturo/linee.js', "cx.stop_propagation(); this.piega(p.k, cx);", "this.entra(p.k, cx);"),
+    ('HZ745', 'shared/volta/mods/arturo/linee-logica.js', ".filter((s) => s[7] === q.slug)", ""),
+    ('HZ745', 'shared/volta/mods/arturo/rami-logica.js', "Boolean(b.sotto) - Boolean(a.sotto) || ", ""),
+    ('HZ744', 'shared/volta/mods/arturo/linee.js', 'return this.ci && shared(', 'return shared('),
+    ('HZ744', 'shared/volta/mods/arturo/linee-logica.js', '...p.sotto.flatMap((s) => [s.nome, s.slug])', ''),
+    ('HZ744', 'shared/volta/mods/arturo/linee-logica.js', 'if (!tappe.length) for', 'for'),
     ('HZ711', 'shared/volta/mods/arturo/dovetaskui.js', 'const args = this.vista === "domanda" ? daSalvare(this.stato()) : null;', 'const args = null;'),
     ('HZ711', 'shared/volta/mods/arturo/dovetaskui.js', 'this.esempio = null; this.approvato = false; this.domanda = ""; padre', 'this.domanda = ""; padre'),
     ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', '(!d ? null : d.fonte ? "fonte" : d.scelta', '(!d ? null : d.scelta'),

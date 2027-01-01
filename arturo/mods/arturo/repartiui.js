@@ -3,7 +3,7 @@
 // matita che rinomina e i reparti creati a mano (menu e dialogo: repartomenu.js). La logica pura sta in reparti.js; il
 // gruppo di un progetto, fermo o no, lo disegna gruppo() di vista.js. Metodi di Volta: volta.js li mette sulla classe.
 
-import { areaDi, arrivoProgetto, eliminaReparto, elencoReparti, leggiOrdine, nuovoReparto, omonimo, ordineDopo, reparti, rinominaReparto } from "./reparti.js";
+import { areaDi, arrivoProgetto, eliminaReparto, elencoReparti, inReparto, leggiOrdine, nuovoReparto, omonimo, ordineDopo, reparti, rinominaReparto } from "./reparti.js";
 import { scriviReparti } from "./dati.js";
 import { apriMenuReparto, apriNomeReparto } from "./repartomenu.js";
 import { registra } from "./registro.js";
@@ -157,11 +157,17 @@ export const repartiui = {
 
   // Un gesto del menu o del dialogo di un reparto: { cosa: "nuovo"|"rinomina"|"elimina", id, titolo } (repartomenu.js).
   // Un nome che c'è già non passa: il dialogo lo dice prima, qui arriva solo da herdr-app do o da due finestre insieme.
-  cambiaReparto({ cosa, id, titolo }, cx) {
+  cambiaReparto({ cosa, id, titolo, progetto }, cx) {
     const d = this.divisi;
     if (!d?.aree) return;
     const elenco = elencoReparti(d.aree, d.ordine), suo = elenco.find((r) => r.id === id);
     if (cosa !== "nuovo" && !suo) return;
+    if (cosa === "sposta") {
+      const p = d.progetti.find((x) => x.chiave === progetto);
+      if (p && this.applica((x) => inReparto(x, progetto, id, areaDi(p, d.aree)), "sposta", `Non riesco a salvare il posto di ${p.titolo}`, cx))
+        notify({ title: `${p.titolo} ora sta in ${suo.titolo}`, level: "info", timeout: 4000 });
+      return;
+    }
     const nome = titolo || suo?.serie || "", gia = cosa === "elimina" ? null : omonimo(elenco, nome, id);
     if (gia) { notify({ title: `C'è già un reparto ${gia.titolo}`, body: "Scegli un altro nome.", level: "warning" }); return; }
     if (cosa === "elimina") {

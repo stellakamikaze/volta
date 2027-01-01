@@ -88,7 +88,7 @@ const numero = (v, serie, minimo) => (Number.isInteger(v) && v >= minimo ? v : s
 const RADICE_BIN = /^(.+)[\\/]bin[\\/]arturo$/;
 
 // Un file c'è e si legge. Un errore di lettura vale no.
-async function esiste(p) {
+export async function esiste(p) {
   try { return (await readTextFile(p)) != null; } catch { return false; }
 }
 
