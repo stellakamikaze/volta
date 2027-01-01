@@ -5912,7 +5912,7 @@ def hz59(repo: Path, casa: Path) -> str | None:
         if v["esito"] != [False] * 4 or tasti(v):
             return f"la prova del suggerimento scrive nella casella mentre la persona scrive: {tasti(v)}"
         v = volta("porta-giri", schermo=[casella("1 fatto, 7 scarta"), casella("1 fatto, 7 scarta"), casella("x"), vuota], HZ_GIRI=json.dumps([0, 4000]))
-        if v["esito"] != [False, True] or tasti(v) != ["x", "backspace"] or ["send", "t7", "/rename Nome mio"] not in v["inviati"]:
+        if v["esito"] != [False, True] or tasti(v) != ["x", "ctrl+a"] or ["send", "t7", "/rename Nome mio"] not in v["inviati"]:
             return f"col solo suggerimento, fermo, /rename non passa alla lettura dopo: {v['esito']}, {tasti(v)}, {v['inviati']}"
         v = volta("porta-giri", schermo=[casella("1 fatto"), casella("1 fatto"), {"lancia": "timeout"}], HZ_GIRI=json.dumps([0, 4000]))
         if v["esito"] != [False, False] or tasti(v) != ["x", "backspace"]:
@@ -15070,7 +15070,7 @@ def hz160(repo: Path, casa: Path) -> str | None:
                      'setShared("arturo.checklist.mandate", st.mandate);'),
         "risposte.js": ("const perche = percheNonEntra(schermo.stdout);", '    r = await hc(["send", "--force", a, testo]);',
                         "if (perche && !(await soloSuggerimento(a, schermo.stdout))) return { errore: perche, avanti: true };",
-                        'await hc(["keys", a, "backspace"]);'),
+                        'await hc(["keys", a, ...togliProva(schermo, dopo)]);'),
     }
     for f, cc in pezzi.items():
         testo = classe_volta(mod) if f == "volta.js" else testo_di(mod, f)
@@ -26170,6 +26170,14 @@ def hz738(repo: Path, casa: Path) -> str | None:
         vuota, scrive, dialogo = manda(SCHERMO_CASELLA), manda(SCHERMO_CASELLA, scritta), manda(SCHERMO_CASELLA, SCHERMO_BASH)
         dopo = manda(SCHERMO_CASELLA, SCHERMO_CASELLA, scritta, trattenuto="1")
         lenta = manda(SCHERMO_CASELLA, trattenuto="1")
+        con = lambda testo: SCHERMO_CASELLA.replace("❯", f"❯ {testo}", 1)
+        # la prova del suggerimento grigio: (schermo prima, dopo la x), i tasti che tolgono la x
+        prove = {nome: (manda(con(prima), con(dopo_x), con(resta) if resta else SCHERMO_CASELLA), tasti) for nome, prima, dopo_x, resta, tasti in (
+            ("solo il suggerimento", "fai il riassunto", "x", "", ["ctrl+a", "delete", "ctrl+e"]),
+            ("la persona scrive dopo la x", "fai il riassunto", "xciao come", "ciao come", ["ctrl+a", "delete", "ctrl+e"]),
+            ("una bozza ferma", "ciao", "ciaox", "ciao", ["backspace"]),
+            ("una bozza che comincia con x", "xilofono", "xilofonox", "xilofono", ["backspace"]),
+            ("la persona continua la bozza", "ciao", "ciaox ne", "ciao ne", ["ctrl+a", *["right"] * 4, "delete", "ctrl+e"]))}
     except (RuntimeError, ValueError, OSError) as e:
         return f"scriviRisposta non gira con Herdr finto: {e}"
     passi = [["read", "t1"], ["keys", "t1", "ctrl+e"], ["read", "t1"], ["keys", "t1", "ctrl+u"], ["send", "t1", "2 orario"]]
@@ -26184,6 +26192,11 @@ def hz738(repo: Path, casa: Path) -> str | None:
         return f"la persona comincia a scrivere dopo la rilettura e Ctrl+U le cancella la frase: {dopo}"
     if lenta["fatti"] != [*rimette, passi[4]] or lenta["r"] != {"ok": True}:
         return f"su una macchina lenta, a casella vuota, il messaggio non parte più: {lenta}"
+    for nome, (v, tasti) in prove.items():
+        if v["fatti"][1:4] != [["keys", "t1", "x"], ["read", "t1"], ["keys", "t1", *tasti]]:
+            return f"la x della prova non si toglie dal suo posto, {nome}: {v}"
+        if (v["r"] == {"ok": True}) != (nome == "solo il suggerimento"):
+            return f"con la x della prova il messaggio parte sopra una bozza, o non parte col solo suggerimento, {nome}: {v}"
     if 'come: canale, ms: Date.now() - da, esito:' not in (repo / "shared/volta/mods/arturo/giudice.js").read_text(encoding="utf-8"):
         return "il registro non dice quanto ci ha messo una risposta ad arrivare"
     return None
@@ -33397,6 +33410,15 @@ clic("ls-1");
 out.apre = [righe()[0], testo("ls-s-1"), testo("lista-avviso"), testo("ls-ok-1")];
 clic("ls-1");
 out.chiude = [righe()[0], testo("lista-manda")];
+// una riga aperta si porta in vista, e poi il pannello si ridisegna
+await passa(100);
+const vere = [p.mostraRiga, cx.notify];
+out.inVista = [];
+p.mostraRiga = (n) => out.inVista.push(n);
+cx.notify = () => out.inVista.push("disegna");
+clic("ls-1"); await passa(100);
+[p.mostraRiga, cx.notify] = vere;
+clic("ls-1");
 clic("ls-n-2");
 out.numero = [righe()[1], testo("lista-manda")];
 clic("ls-n-2");
@@ -33469,6 +33491,8 @@ def hz739(repo: Path, casa: Path) -> str | None:
     d, motivo = con_mod_intero(repo, casa, PROVA_LISTA_NOTE)
     if d is None:
         return motivo
+    if d["inVista"] != ["disegna", 1, "disegna"]:
+        return f"una riga aperta in fondo può restare sotto il piede: {d['inVista']}"
     if d["apre"] != ["1+", "Perché 1", "Arriva alla sessione: Lavora su 1.", "Fatto"] or d["chiude"] != ["1", None]:
         return f"un clic non apre la riga con perché, nota e gesti, o un altro non la chiude: {d['apre']}, {d['chiude']}"
     if d["numero"] != ["2", "Manda · 1"]:
@@ -34152,6 +34176,10 @@ VELENI = [
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'testoCasella(poi.stdout) === testoCasella(prima) ? null', 'true ? null'),
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'testoCasella(dopo.stdout) !== "" && testoCasella(dopo.stdout) !== testoCasella(prima)', 'false'),
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'dialogoPermesso(dopo.stdout) || testoCasella(dopo.stdout) === null', 'false'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", '(ora.startsWith(PROVA_SUGGERIMENTO) ? 0 : -1)', '-1'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", '!ora.startsWith(bozza) ? (ora', 'true ? (ora'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", ' && ora.length > bozza.length + 1 ? bozza.length : -1', ' ? -1 : -1'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", '...Array(posto).fill("right"), ', ''),
     ("HZ738", "shared/volta/mods/arturo/giudice.js", 'come: canale, ms: Date.now() - da, ', ''),
     ("HZ741", 'shared/volta/mods/arturo/giudice.js', 'muto && listaInVista(s.sessionId)) return;', 'muto) return;'),
     ("HZ741", 'shared/volta/mods/arturo/listaui.js', ' && shared("arturo.lista.aperta") === sid\n', '\n'),
@@ -34181,6 +34209,7 @@ VELENI = [
     ("HZ740", 'shared/volta/mods/arturo/faiora.js', 'b && !b.errore && ora - b.quando < tetto', 'b && ora - b.quando < tetto'),
     ("HZ739", "shared/volta/mods/arturo/lista.js", 'viste?.has(v.n) || ', ''),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'if (caduta && this.fuori) return;', ''),
+    ("HZ739", "shared/volta/mods/arturo/listaui.js", 'this.pannello.mostraRiga(n);\n      cx.notify();', 'this.pannello.mostraRiga(n);'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'p.fatti.has(id) ? "Fatto"', 'false ? "Fatto"'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'if (spunta || nota) out[v.n]', 'if (spunta) out[v.n]'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '=== nota) x.campi[n]?.set_value("");', '=== nota) ;'),
@@ -36284,7 +36313,7 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '      if (schermo.code !== 0 || !(await casellaLibera(a, schermo.stdout))) continue;', '      if (schermo.code !== 0 || !(casellaVuota(schermo.stdout) || await soloSuggerimento(a, schermo.stdout))) continue;'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", 'if (!testo || ora - c.da < CASELLA_FERMA_MS || ora - c.bozza < PORTA_MS) return false;', 'if (!testo || ora - c.bozza < PORTA_MS) return false;'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", 'if (!testo || ora - c.da < CASELLA_FERMA_MS || ora - c.bozza < PORTA_MS) return false;', 'if (!testo || ora - c.da < CASELLA_FERMA_MS) return false;'),
-    ("HZ59", "shared/volta/mods/arturo/risposte.js", '  let dopo;\n  try {\n    await pausa(300);\n    dopo = await hc(["read", a]);\n  } finally {\n    await hc(["keys", a, "backspace"]);\n  }\n', '  await pausa(300);\n  const dopo = await hc(["read", a]);\n  await hc(["keys", a, "backspace"]);\n'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '  let dopo;\n  try {\n    await pausa(300);\n    dopo = await hc(["read", a]);\n  } finally {\n    await hc(["keys", a, ...togliProva(schermo, dopo)]);\n  }\n', '  await pausa(300);\n  const dopo = await hc(["read", a]);\n  await hc(["keys", a, "backspace"]);\n'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '      scritto = r.code === 0;', '      scritto = true;'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '  if (!scritto) return false;\n', ''),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '    } catch { /* si prova la scheda dopo */ }\n    break;\n', '    } catch { /* si prova la scheda dopo */ }\n'),
