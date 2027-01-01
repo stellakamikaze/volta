@@ -47,7 +47,7 @@ function delCentro(t) {
   return [
     { id: "titolo", gruppo: "Il todo", etichetta: "Rinomina…", esito: "Rinominato", chiede: { domanda: "Il titolo nuovo", obbligo: true, valore: t.titolo }, argv: (testo) => modifica("--titolo", testo) },
     { id: "scadenza", gruppo: "Il todo", etichetta: t.scadenza ? "Cambia la scadenza…" : "Metti una scadenza…", esito: "Scadenza cambiata",
-      chiede: { domanda: "Entro quando? 10/1, domani, venerdì. Vuoto la toglie", obbligo: false, valore: aMano(t.scadenza) }, argv: (testo) => modifica("--scadenza", testo) },
+      chiede: { domanda: `Entro quando? 10/1, domani, venerdì.${t.scadenza ? " Vuoto la toglie" : ""}`, obbligo: !t.scadenza, valore: aMano(t.scadenza) }, argv: (testo) => modifica("--scadenza", testo) },
     { id: "sposta", gruppo: "Il todo", etichetta: "Sposta in un altro progetto…", apre: "sposta" },
     ...PRIORITA.filter(([p]) => p !== t.priorita).map(([p, etichetta]) => ({ id: `priorita-${p}`, gruppo: "Priorità", etichetta, esito: `Priorità ${p}`, argv: () => modifica("--priorita", p) })),
   ];

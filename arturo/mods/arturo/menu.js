@@ -54,7 +54,7 @@ export class Azioni {
     this.input = InputState.new({ placeholder: "" });
     this.input.on("submit", (_e, cx) => this.conferma(cx));
     this.handle = cx.focus_handle();
-    cx.timer.after(120, () => this.handle.focus());
+    cx.timer.after(120, () => { if (!this.scelta) this.handle.focus(); });   // una voce già scelta ha dato il fuoco al suo campo
   }
 
   chiudi() { closeOverlay(props().overlay); }

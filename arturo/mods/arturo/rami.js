@@ -17,7 +17,7 @@ import { codifica } from "./sessioni.js";
 import { ICONA_MISURA, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 const MISURA = "arturo.rami.misura";
-const LETTURA = 118, NODO = 18, PUNTO = 8;
+const LETTURA = 118, NODO = 18, PUNTO = 8, NOTA = 20;
 const ARCHIVO = "Arturo Archivo";
 
 const titoletto = (t, testo, n = null) => h_flex().flex_none().gap(SPAZIO.m).items_center()
@@ -172,7 +172,8 @@ export class Rami {
       .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
       .when(Boolean(nota), (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted).child(nota)));
     const tappe = p.tappe.map((x) => carta(x.testo, `${x.fatta ? "fatta" : dataBreve(x.giorno)}${x.ipotesi ? ", ipotesi" : ""}`, x.fatta ? t.done : t.border));
-    // I comandi stanno in una capsula sopra la riga, come in Da fare (todo.js): il testo non si sposta.
+    // I comandi stanno in una capsula accanto alla nota, che si accorcia e non ci finisce sotto. La sua riga è alta uguale
+    // con e senza capsula: l'elenco non si muove sotto il puntatore.
     const riga = (x, comandi, clic = null) => {
       const via = this.via.has(x.id), sopra = this.sopra === x.id && !via;
       return v_flex().id(`rm-t-${x.id}`).relative().flex_none().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs).rounded(RAGGIO.riga)
@@ -180,15 +181,16 @@ export class Rami {
         .when(sopra, (el) => el.bg(t.hover))
         .when(Boolean(clic) && !via, (el) => el.cursor_pointer().on_click((_e, cx) => clic(x, cx)).on_mouse_down("right", (_e, cx) => clic(x, cx)))
         .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(via ? t.dim : t.foreground).child(x.titolo))
-        .child(div().text_size(TESTO.etichetta).text_color(via ? t.dim : x.scaduto ? t.blocked : t.muted).child(x.nota))
-        .when(sopra, (el) => el.child(capsula(t, `rm-c-${x.id}`).bottom(SPAZIO.xs).right(SPAZIO.xs).children(comandi(x))));
+        .child(h_flex().h(NOTA).gap(SPAZIO.m).items_center()
+          .child(div().id(`rm-n-${x.id}`).flex_1().min_w(0).truncate().text_size(TESTO.etichetta).text_color(via ? t.dim : x.scaduto ? t.blocked : t.muted).child(x.nota))
+          .when(sopra, (el) => el.child(capsula(t, `rm-c-${x.id}`).relative().flex_none().mr(-SPAZIO.s).children(comandi(x)))));
     };
     const aperto = (x) => [gesto(t, `rm-fatto-${x.id}`, "Fatto", (_e, cx) => this.scrive(fatto(x), x, "fatto", cx)),
       ...(x.slug ? [gesto(t, `rm-lavora-${x.id}`, x.stato === "in corso" ? "Vai" : "Lavoraci", (_e, cx) => this.lavoraci(x, cx), t.accent)] : []),
       gesto(t, `rm-altro-${x.id}`, "Altro", (_e, cx) => this.apriMenu(x, cx))];
     const chiuso = (x) => [gesto(t, `rm-riapri-${x.id}`, "Riapri", (_e, cx) => this.scrive(riapri(x), x, "riapri", cx), t.accent)];
     const chiusi = chiusiDi(p);
-    return v_flex().id("rami-avanti").flex_none().w(largo).min_h(0).overflow_y_scroll().track_scroll(this.scorri).pl(SPAZIO.xl).pb(SPAZIO.l).gap(SPAZIO.m).border_l_1().border_color(t.border)
+    return v_flex().id("rami-avanti").flex_none().w(largo).min_h(0).overflow_y_scroll().track_scroll(this.scorri).pl(SPAZIO.xl).pr(SPAZIO.s).pb(SPAZIO.l).gap(SPAZIO.m).border_l_1().border_color(t.border)
       .when(tappe.length > 0 || Boolean(fine), (el) => el.child(titoletto(t, "Le tappe")).children(tappe)
         .when(Boolean(fine), (x) => x.child(carta(fine.testo, fine.entro, t.done))))
       .child(titoletto(t, "Todo", todo.length)
