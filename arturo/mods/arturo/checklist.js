@@ -24,7 +24,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
-import { ICONA, nonLetto } from "./comuni.js";
+import { ICONA, nonLetto, clicFuori } from "./comuni.js";
 import { annota } from "./registro.js";
 import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
@@ -379,8 +379,8 @@ export class Checklist {
     if (p.manda) this.manda(cx);
   }
 
-  // Un clic fuori dal dialogo vale Esc. Il secondo colpo di un doppio clic no: chiuderebbe prima di aver letto l'avviso.
-  fuori(e, cx) { if (e.button === "left" && !(e.click_count > 1)) this.esc(cx); }
+  // Un clic fuori dal dialogo vale Esc.
+  fuori(e, cx) { if (clicFuori(e)) this.esc(cx); }
 
   // Esc nel dialogo: chiude subito se non c'è niente da perdere, altrimenti la prima volta avvisa.
   esc(cx) {

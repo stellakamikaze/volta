@@ -416,17 +416,23 @@ export const nasceAltrove = () => dove() !== "qui" || Boolean(inNascita());
 
 // Il selettore di "Nasce su": un popup al puntatore, come il menu di una sessione (menusessione.js).
 export function apriSceltaMacchina() {
+  setShared(SOPRA, true);
   openOverlay({ mod: "arturo", props: { parte: "macchina" }, kind: "popup", width: 230 });
 }
 
 // Il popup è un'altra copia del mod: legge le macchine e la scelta dagli stessi shared della barra, scrive
 // arturo.dove e si chiude. Una macchina giù resta in elenco, in grigio: la nascita dirà perché non parte.
+// SOPRA dice a Nuova richiesta che ha qualcosa davanti: un clic lì non è un clic fuori (#8089). Il dialogo di Herdr che
+// aggiunge una macchina non dice quando si chiude: il segno resta, e lo toglie Nuova richiesta quando la si tocca.
+export const SOPRA = "arturo.macchina.sopra";
 export class SceltaMacchina {
   init(_p, cx) {
     this.at = -1;
     this.handle = cx.focus_handle();
     cx.timer.after(120, () => this.handle.focus());
   }
+
+  close() { setShared(SOPRA, this.aggiunge === true); }
 
   chiudi() { closeOverlay(props().overlay); }
 
@@ -436,7 +442,7 @@ export class SceltaMacchina {
     this.chiudi();
   }
 
-  aggiungi() { apriAggiungiMacchina(); this.chiudi(); }
+  aggiungi() { this.aggiunge = true; apriAggiungiMacchina(); this.chiudi(); }
 
   render() {
     const t = theme();
@@ -482,12 +488,16 @@ export function apriFinestra() {
   cercaAperta = openOverlay({ mod: "arturo", props: { parte: "apri" }, kind: "dialog", width: 560 });
 }
 
+// Un clic fuori da un dialogo aperto con `modal` (#8085, #8089): Herdr non lo chiude, e il dialogo fa ciò che fa con Esc.
+// Il secondo colpo di un doppio clic non conta: chiuderebbe prima di aver letto l'avviso. Il tasto destro mai.
+export const clicFuori = (e) => e.button === "left" && !(e.click_count > 1);
+
 // Il dialogo del compito nuovo (⌘N, compito.js, #6186): uno solo aperto, come la ricerca.
 let compitoAperto = null;
 // `testo`: il compito già scritto nel campo (comando arturo.compitoscritto-<esadecimale>).
 export function apriCompito(testo = "") {
   if (compitoAperto) closeOverlay(compitoAperto);
-  compitoAperto = openOverlay({ mod: "arturo", props: { parte: "compito", testo }, kind: "dialog", width: 560 });
+  compitoAperto = openOverlay({ mod: "arturo", props: { parte: "compito", testo }, kind: "dialog", width: 560, modal: true });
 }
 
 // ⌘⇧N: prima lo screenshot della finestra com'è, poi il velo per scegliere il punto (notaui.js). Con `apri`
