@@ -43,6 +43,8 @@ trova.
 - Prima di lanciare cerca con grep, nei `VELENI` dei banchi e di `prova-dal-vero.py`, le righe che hai cambiato: un
   veleno che cita il testo di prima esce rosso con "senza testo".
   Una riga di `volta_mod.py` la citano anche `test_herdr.py` e `test-volta-beta.py`.
+- Prima del push `python3 volta/igiene.py --repo . --commit HEAD --intervallo origin/volta..HEAD`: il repository è pubblico, e
+  nei casi vanno solo progetti inventati (vasi, melo, orto), mai slug veri presi dalla memoria.
 - Windows: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows` lancia i banchi Python su
   sei computer di GitHub. Serve se cambi un ramo di Windows o un caso che lì si salta; i dettagli stanno in `VOLTA.md`.
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
