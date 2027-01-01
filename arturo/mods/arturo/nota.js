@@ -185,7 +185,7 @@ export const NOMI_ELEMENTO = {
   "coda-stop": "Ferma la sessione", "coda-chiudi": "Chiudi con /fine", "coda-menu": "Altri comandi",
   "coda-checklist": "Su cosa lavorare", "coda-comando": "Comando del permesso", "coda-prove": "Prove della carta",
   // Su cosa lavorare (checklist.js)
-  "checklist-corpo": "Elenco dei todo", "checklist-manda": "Manda la scelta", "checklist-tutto": "Su tutto", "ripartenza-corpo": "Elenco dei todo",
+  "checklist-corpo": "Elenco dei todo", "checklist-manda": "Manda la scelta", "checklist-avviso": "Cosa succede premendo Manda", "checklist-esci": "Avviso di Esc", "checklist-tutto": "Su tutto", "ripartenza-corpo": "Elenco dei todo",
   "ripartenza-barra": "Su cosa lavorare, chiusa", "ripartenza-apri": "Apri Su cosa lavorare", "ripartenza-riduci": "Riduci Su cosa lavorare",
   // un errore di lettura (nonLetto di comuni.js)
   "todo-errore": "Todo non letti", "todo-riprova": "Riprova", "settimana-riprova": "Riprova", "cx-riprova": "Riprova", "checklist-riprova": "Riprova", "note-riprova": "Riprova",

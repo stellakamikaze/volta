@@ -6,7 +6,7 @@
 import { shared, spaces, readTextFile, exec, writeTextFile, appHome, notify } from "herdr";
 import { arturo, config, cacheVolta, casaClaude, esito } from "./config.js";
 import { registra } from "./registro.js";
-import { slug, progettoDi, normalizza, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
+import { slug, daSlug, progettoDi, normalizza, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
 import { statoSpazio } from "./terminali.js";
 import { tettoDi, entroDi } from "./tetti.js";
 import { leggiAree, leggiOrdine } from "./reparti.js";
@@ -72,9 +72,7 @@ export function bello(p) {
   if (p?.titolo) return p.titolo;
   const s = String(p?.nome ?? p ?? "").replace(/\s*\((commessa|area):[^)]*\)\s*$/, "");
   if (/[A-Z]/.test(s)) return s;
-  const parole = s.split(/[-_\s]+/).filter(Boolean).map((w) => (w.length <= 2 ? w.toUpperCase() : w));
-  const t = parole.join(" ");
-  return t ? t[0].toUpperCase() + t.slice(1) : "Senza nome";
+  return daSlug(s) || "Senza nome";
 }
 
 // Il titolo di un todo come si legge: via le code tecniche (percorsi, opzioni, rimandi a piani).
