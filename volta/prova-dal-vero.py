@@ -3323,7 +3323,7 @@ VELENI = (
     ("s8", "rinominaui.js", "    cx.bind_keys(TASTI);\n", "", "il primo Esc chiude Rinomina"),
     ("s9", "vista.js", ".fermo) usoReparti(\"progetto\"); scopriScheda(); apriTutte(g.chiave, g).catch(", ".fermo) usoReparti(\"progetto\"); Promise.resolve().catch(", "le schede di A e R1"),
     ("s24", "checklist.js", ".on_click((_e, cx) => this.faiOra(v, cx))", "", "a schermo: ck-p-1"),
-    ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "sparire: checklist-corpo"),
+    ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "a schermo: checklist-esci"),
     ("s24", "checklist.js", "if (!this.galleggia) cx.bind_keys(TASTI);", "", "il primo Esc chiude la lista"),
     ("s24", "giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;", "a schermo: ck-p-1"),
     ("s24", "checklist.js", '.when(ora?.stato === "errore", ', ".when(false, ", "a schermo: ck-e-1"),
