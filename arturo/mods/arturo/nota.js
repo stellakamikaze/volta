@@ -173,6 +173,8 @@ export const NOMI_ELEMENTO = {
   "partenza-todo": "Todo da cui partire", "partenza-motivo": "Motivo della partenza",
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
   "benvenuto-base": "Cartella dei progetti", "base-campo": "Percorso della cartella dei progetti", "base-usa": "Usa questa cartella", "base-errore": "Errore della cartella dei progetti",
+  "casa-viste": "Vista dei progetti", linee: "Linee dei progetti", "linee-asse": "Mesi", "linee-elenco": "Elenco delle linee", "linee-legenda": "Legenda delle linee", "linee-letto": "Data dei dati",
+  "linee-errore": "Dati dei progetti non letti", "linee-riprova": "Riprova", "linee-vuoto": "Nessuna linea",
   "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Sessione vuota",
   "barra-cima": "Cima della colonna", "casa-doppioni": "Cerca doppioni", "casa-vuoto": "Nessuna tessera",
   sposta: "Sposta la sessione", "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
@@ -225,7 +227,7 @@ const PREFISSI = [
   ["st-", "Titolo del suggerimento"], ["sx-", "Testo del suggerimento"],
   ["vr-", "Riga di sessione"], ["va-", "Azioni della sessione"], ["vc-", "Comandi della sessione"], ["vx-", "Togli la sessione"], ["vf-", "Sessioni ferme"],
   ["vg-", "Comando della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
-  ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Casella del todo"],
+  ["li-", "Linea del progetto"], ["li-s-", "Ritmo dei progetti"], ["linee-l-", "Voce della legenda"], ["casa-vista-", "Vista dei progetti"], ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Casella del todo"],
   ["l-", "Lavoraci"], ["tx-", "Scarta il todo"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
   ["vacc-", "Sessione scelta"], ["vgh-", "Gruppo di sessioni"], ["vgl-", "Arrivo nel gruppo"], ["volta-", "Tutte le sessioni"],
   // il Direttore

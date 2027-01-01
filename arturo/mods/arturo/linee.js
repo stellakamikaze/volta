@@ -1,0 +1,179 @@
+// La vista Linee della schermata Progetti (#8087): una riga per progetto, col lavoro delle ultime 14 settimane come una
+// linea più o meno spessa e a destra di oggi le tappe o le scadenze. I calcoli stanno in linee-logica.js. I dati li scrive
+// pm/progetti/centro/dati.py nella cartella di Claude: dove non c'è, la vista e il suo interruttore non si mostrano.
+// Le linee sono tracciati nativi (window.paint_path): 51 righe costano una dozzina di ms, e seguono il tema da sole.
+
+import { div, PathBuilder, Background } from "gpui-kit";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { theme, shared, setShared, readTextFile, exec } from "herdr";
+import { casaClaude, config, esiste } from "./config.js";
+import { annota, registra } from "./registro.js";
+import { contaUso } from "./uso.js";
+import { nonLetto, punto } from "./comuni.js";
+import { tettoDi } from "./tetti.js";
+import { dataBreve, leggiCentro, mesi, misure, righe, segni, spessori } from "./linee-logica.js";
+import { PALLINO, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
+
+const VISTE = { tessere: "Tessere", linee: "Linee" };
+const ALTA = 30, ALTA_FERMO = 22, ASSE = 28;
+// Dati più vecchi di così si rifanno quando la vista si apre.
+export const VECCHI_MS = 10 * 60000;
+export const usoLinee = (gesto) => { registra("linee", { gesto }); contaUso("progetti"); };
+
+const tratto = (path, colore, w, h) => window.paint_path(path, colore).absolute().left(0).top(0).w(w).h(h);
+
+export class Linee {
+  constructor(casa) {
+    this.casa = casa;
+    this.ci = false;       // lo script dei dati c'è su questo computer
+    this.centro = null;
+    this.errore = false;
+    this.rifatti = 0;      // quando è partito l'ultimo rifacimento dei dati
+    this.scorri = ScrollHandle.new();
+  }
+
+  attiva() { return this.ci && shared("arturo.casa.vista") === "linee"; }
+
+  // Dove stanno i dati, una volta; poi il file, e i dati nuovi se quelli letti sono vecchi.
+  apri(cx) {
+    cx.spawn(async (cx) => {
+      const dir = `${await casaClaude()}/pm/progetti/centro`;
+      const ci = await esiste(`${dir}/dati.py`);
+      if (ci !== this.ci) { this.ci = ci; cx.notify(); }
+      if (!this.attiva()) return;
+      await this.leggi(cx);
+      const eta = this.centro ? Date.now() - new Date(this.centro.letto.replace(" ", "T")).getTime() : Infinity;
+      if (eta > VECCHI_MS) await this.rifai(dir, cx);
+    });
+  }
+
+  async leggi(cx) {
+    try {
+      const d = leggiCentro(await readTextFile(`${await casaClaude()}/cache/centro-dati.json`));
+      if (d) { this.centro = d; this.errore = false; }
+    } catch (e) { this.errore = !this.centro; annota("linee", e); }
+    cx.notify();
+  }
+
+  async rifai(dir, cx, adesso = false) {
+    if (Date.now() - this.rifatti < tettoDi("centro") && !adesso) return;
+    this.rifatti = Date.now();
+    try {
+      const r = await exec((await config()).python, [`${dir}/dati.py`, ...(adesso ? ["--adesso"] : [])], { timeout: tettoDi("centro") });
+      if (r.code !== 0) throw new Error(r.stderr || `codice ${r.code}`);
+      await this.leggi(cx);
+    } catch (e) { this.errore = !this.centro; annota("linee", e); cx.notify(); }
+  }
+
+  interruttore(t) {
+    if (!this.ci) return null;
+    const adesso = this.attiva() ? "linee" : "tessere";
+    return h_flex().id("casa-viste").h(PULSANTE.piccolo).p(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).border_1().border_color(t.border)
+      .children(Object.keys(VISTE).map((k) => h_flex().id(`casa-vista-${k}`).h_full().px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)
+        .text_color(k === adesso ? t.foreground : t.muted).when(k === adesso, (el) => el.bg(t.selected)).when(k !== adesso, (el) => el.hover((st) => st.bg(t.hover)))
+        .on_click((_e, cx) => this.cambia(k, cx))
+        .child(VISTE[k])));
+  }
+
+  cambia(k, cx) {
+    if (k === (this.attiva() ? "linee" : "tessere")) return;
+    setShared("arturo.casa.vista", k);
+    this.casa.at = 0;
+    this.casa.scelti = new Set();
+    usoLinee(k);
+    if (k === "linee") this.apri(cx);
+    this.casa.input.focus();
+    cx.notify();
+  }
+
+  // I progetti della vista, nell'ordine disegnato: le frecce girano fra questi.
+  elenco(filtro) { return righe(this.centro, filtro).filter((r) => r.p).map((r) => r.p); }
+
+  // La riga sotto il cursore in vista: l'indice conta anche i titoli delle sezioni.
+  mostra(filtro, at) {
+    let n = -1;
+    const i = righe(this.centro, filtro).findIndex((r) => r.p && ++n === at);
+    if (i >= 0) this.scorri.scroll_to_item(i);
+  }
+
+  legenda(t, largo) {
+    const voce = (id, path, colore, testo) => h_flex().id(id).gap(SPAZIO.s + 2).items_center()
+      .child(div().relative().size(12).flex_none().child(tratto(path, colore, 12, 12))).child(testo);
+    return h_flex().id("linee-legenda").gap(SPAZIO.xl).items_center().text_size(TESTO.etichetta).text_color(t.muted)
+      .when(largo >= 1000, (el) => el.child("Più la linea è spessa, più lavoro c'è stato"))
+      .child(voce("linee-l-scaduto", rombo(PathBuilder.fill(), 6, 6).build(), t.blocked, "scaduto"))
+      .child(voce("linee-l-scadenza", rombo(PathBuilder.stroke(1.5), 6, 6).build(), t.blocked, "scadenza"))
+      .child(voce("linee-l-tappa", bandiera(PathBuilder.fill(), 2, 8).build(), t.done, "tappa"));
+  }
+
+  asse(t, m) {
+    const testo = (x, s, colore) => div().absolute().left(m.nome + x + SPAZIO.s).top(SPAZIO.s + 2).text_size(TESTO.etichetta).text_color(colore).child(s);
+    return div().id("linee-asse").relative().flex_none().h(ASSE).mx(SPAZIO.xxl).border_b(1).border_color(t.border)
+      .children(mesi(m, this.centro).map((x) => testo(x.x, x.testo, t.muted)))
+      .child(testo(m.oggi, "Oggi", t.accent))
+      .when(m.frase > 0, (el) => el.child(testo(m.disegno + SPAZIO.l, "A che punto è", t.muted)));
+  }
+
+  // Il disegno di una riga: la griglia dei mesi, la linea del lavoro, il filo verso l'ultimo segno e i segni.
+  disegno(t, p, m, h, tacche) {
+    const c = h / 2, w = m.disegno, s = segni(p, m, this.centro), fermo = p.passo === "fermo";
+    const strati = [tratto(tacche.griglia, t.border, w, h), tratto(tacche.oggi, Background.solid(t.accent).opacity(0.5), w, h),
+      tratto(fiume(spessori(p.lav, m, h), c), Background.solid(t.accent).opacity(fermo ? 0.35 : p.passo === "accelera" ? 1 : 0.65), w, h)];
+    if (s.fine) strati.push(tratto(PathBuilder.stroke(1).move_to(m.oggi, c).line_to(s.fine, c).dash_array([3, 4]).build(), t.muted, w, h));
+    if (s.scadenze.length) {
+      // il fondo copre il filo dentro il rombo vuoto
+      for (const [b, colore] of [[PathBuilder.fill(), t.background], [PathBuilder.stroke(1.5), t.blocked]]) strati.push(tratto(s.scadenze.reduce((x, q) => rombo(x, q, c), b).build(), colore, w, h));
+    }
+    if (s.tappe.length) strati.push(tratto(s.tappe.reduce((x, q) => bandiera(x, q, c), PathBuilder.fill()).build(), t.done, w, h));
+    if (s.scaduto) strati.push(tratto(rombo(PathBuilder.fill(), m.oggi, c, 5.5).build(), t.blocked, w, h));
+    return div().relative().flex_none().w(w).h(h).children(strati);
+  }
+
+  riga(t, p, m, sotto, tacche) {
+    const fermo = p.passo === "fermo", h = fermo ? ALTA_FERMO : ALTA;
+    return h_flex().id(`li-${p.k}`).flex_none().h(h).items_center().rounded(RAGGIO.controllo).cursor_pointer()
+      .when(sotto, (el) => el.bg(t.selected)).when(!sotto, (el) => el.hover((st) => st.bg(t.hover)))
+      .on_click((_e, cx) => { this.casa.at = this.elenco(this.casa.filtro).findIndex((x) => x.k === p.k); cx.notify(); })
+      .child(h_flex().flex_none().w(m.nome).px(SPAZIO.m).gap(SPAZIO.m).items_center()
+        .child(punto(t[p.segno], PALLINO))
+        .child(div().flex_1().min_w(0).truncate().text_size(fermo ? TESTO.etichetta : TESTO.corpo).text_color(fermo ? t.muted : t.foreground).child(p.nome)))
+      .child(this.disegno(t, p, m, h, tacche[h]))
+      .when(m.frase > 0, (el) => el.child(div().flex_1().min_w(0).pl(SPAZIO.l).pr(SPAZIO.m).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(p.frase)));
+  }
+
+  corpo(filtro, at, largo) {
+    const t = theme();
+    if (this.errore) return div().id("linee-errore").px(SPAZIO.xxl).py(SPAZIO.m)
+      .child(nonLetto(t, "linee-riprova", "Non riesco a leggere i dati dei progetti.", (_e, cx) => this.apri(cx)));
+    const attesa = (testo) => div().id("linee-vuoto").px(SPAZIO.xxl).py(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child(testo);
+    if (!this.centro || !largo) return attesa("Leggo i tuoi progetti…");
+    const l = righe(this.centro, filtro), m = misure(largo, this.centro);
+    if (!l.length) return attesa("Nessun progetto si chiama così. Prova con meno lettere.");
+    const verticali = (xs, h) => xs.reduce((b, x) => b.move_to(x, 0).line_to(x, h), PathBuilder.stroke(1)).build();
+    const tacche = Object.fromEntries([ALTA, ALTA_FERMO].map((h) => [h, { griglia: verticali(mesi(m, this.centro).map((x) => x.x), h), oggi: verticali([m.oggi], h) }]));
+    let n = -1;
+    return v_flex().id("linee").flex_1().min_h(0)
+      .child(this.asse(t, m))
+      .child(v_flex().id("linee-elenco").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scorri).px(SPAZIO.xxl).pb(SPAZIO.xxl)
+        .children(l.map((r) => (r.p ? this.riga(t, r.p, m, ++n === at, tacche)
+          : h_flex().id(`li-s-${r.passo}`).flex_none().pt(SPAZIO.l).pb(SPAZIO.s).px(SPAZIO.m).gap(SPAZIO.m).items_center()
+            .child(div().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(r.titolo))
+            .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(String(r.quanti)))))))
+      .child(div().id("linee-letto").flex_none().px(SPAZIO.xxl).py(SPAZIO.s).text_size(TESTO.nota).text_color(t.dim)
+        .child(`${this.centro.progetti.length} progetti · dati del ${dataBreve(this.centro.letto)}, ${this.centro.letto.slice(-5)}`));
+  }
+}
+
+const rombo = (b, x, y, r = 4.5) => b.move_to(x, y - r).line_to(x + r, y).line_to(x, y + r).line_to(x - r, y).close();
+const bandiera = (b, x, y) => b.move_to(x, y + 6).line_to(x, y - 8).line_to(x + 8, y - 4.5).line_to(x + 1.5, y - 1.5).line_to(x + 1.5, y + 6).close();
+
+// La linea del lavoro: il bordo di sopra da sinistra a oggi, quello di sotto al ritorno, con curve orizzontali ai nodi.
+function fiume(pt, c) {
+  const b = PathBuilder.fill().move_to(pt[0][0], c - pt[0][1]);
+  const lato = (l, verso) => { for (let i = 1; i < l.length; i++) { const [x, y] = l[i], [px, py] = l[i - 1], m = (x + px) / 2; b.cubic_bezier_to(x, c + verso * y, m, c + verso * py, m, c + verso * y); } };
+  lato(pt, -1);
+  const r = [...pt].reverse();
+  b.line_to(r[0][0], c + r[0][1]);
+  lato(r, 1);
+  return b.close().build();
+}

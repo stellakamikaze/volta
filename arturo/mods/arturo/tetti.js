@@ -75,6 +75,7 @@ export const TETTI = {
     "porta": 60,
     "compito": 30,
     "esempio": 60,
+    "centro": 120,
     "arturo": 45,
     "arturo_nuovo": 30,
     "arturo_rinomina": 60,

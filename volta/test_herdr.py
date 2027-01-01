@@ -1276,6 +1276,8 @@ HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero)
       lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
 HZ742 Esc con qualcosa da perdere avvisa, e solo il secondo chiude (#8085, 1/1/2027, con Su cosa lavorare e Rinomina progetto
       veri): il tasto passa da una regola del dialogo, perché senza lo prende Herdr e chiude al primo colpo.
+HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.js e linee.js veri): una riga per ogni progetto del
+      file dei dati, divisi per ritmo; senza dati.py niente interruttore; filtro anche sui sottoprogetti; una tappa toglie le scadenze.
 HZ743 il nome di un progetto senza titolo (#8085, 1/1/2027, con node): le parole comuni restano minuscole ("Vasi di
       terra"), le sigle di due lettere no, e dati.js e sessioni.js danno lo stesso nome.
 HZ361 la lista della sessione davanti nel pannello Da fare (#7778, 23/12/2026), con node e il pannello vero: in testa solo
@@ -20592,7 +20594,7 @@ def hz221(repo: Path, casa: Path) -> str | None:
                           (".when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ??", "un'azione spenta della barra non dice perché"),
                           ("unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),", "con più progetti Unisci non apre il dialogo del lotto"),
                           ("const svuota = (cx) => { this.scelti = new Set(); this.acceso = null; cx.notify(); };", "Annulla non svuota la selezione"),
-                          (".child(n ? barra : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto"),
+                          (".child(n ? barra : linee ? this.linee.legenda(t, lw) : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto"),
                           ("this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;", "nata dal primo ⌘T, la parte Casa non dà il fuoco al campo")):
         if pezzo not in c:
             return f"casa.js: {perche}"
@@ -24223,6 +24225,7 @@ const base = {
   exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null, writeTextFile: async () => {},
   nextCommand: mai, watchFolder: mai, openOverlay: () => {}, closeOverlay: () => {}, setAgentOrder: () => {},
 };
+globalThis.window ??= { paint_path: () => elemento("path") };
 export const chiama = (nome) => (...a) => (G.f[nome] ?? base[nome] ?? (() => null))(...a);
 
 // Un elemento che registra i figli, l'id e le funzioni date ai suoi metodi.
@@ -24311,7 +24314,7 @@ def mod_intero(repo: Path, mod: Path, sorgente: Path | None = None) -> None:
         for n in sorted(quali):
             righe.append(f"export const {n} = " + (f'chiama("{n}");' if pacchetto == "herdr"
                          else "class {};" if n == "View" else "Campo;" if n == "InputState" else "Righe;" if n == "TextareaState"
-                         else f'{{ new: () => elemento("{n}") }};' if n[0].isupper() else f'() => elemento("{n}");'))
+                         else f'{{ fill: () => elemento("{n}"), stroke: () => elemento("{n}"), solid: () => elemento("{n}"), new: () => elemento("{n}") }};' if n[0].isupper() else f'() => elemento("{n}");'))
         (cartella / "index.js").write_text("\n".join(righe) + "\n", encoding="utf-8")
 
 
@@ -33891,7 +33894,65 @@ def hz743(repo: Path, casa: Path) -> str | None:
     return None if d[2:] == ["Vasi di terra", "Senza nome"] else f"bello: {d[2:]}"
 
 
-PROVE_PYTHON: dict = {"HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_LINEE = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Casa } = await import("./casa.js");
+const L = await import("./linee-logica.js");
+const sett = (...fine) => [...Array(14 - fine.length).fill(0), ...fine];
+const p = (k, nome, piu = {}) => ({ k, slug: k, nome, stato: "va", riga: `riga di ${nome}`, calcolato: false, riassunto: "", aperti: 1, scaduti: 0, chiusi: sett(1, 1, 1, 1), sess_sett: sett(),
+  ultimo: "2026-12-31", tappe: [], scad: [], sotto: [], ...piu });
+const dati = { versione: 1, oggi: "2027-01-01", letto: "2001-01-01 10:00", dal: "2026-09-28", settimane: 14, progetti: [
+  p("due-monti", "Due monti", { chiusi: sett(1, 1, 1, 1, 9, 9, 9, 9), scaduti: 1, scad: [["2026-12-20", "a", 1, "tu", null], ["2027-01-10", "b", 2, "tu", "orto"], ["2027-01-10", "c", 3, "tu", null], ["2027-03-10", "d", 4, "tu", null]],
+    sotto: [{ slug: "orto", nome: "Orto dei gufi", aperti: 1, tuoi: 1, scaduti: 0, chiusi: sett(2), nati: sett(), ultimo: "2026-12-31", sess_sett: sett(1) }] }),
+  p("tettorosso", "Tettorosso", { ultimo: "2026-11-01", chiusi: sett() }),
+  p("porto-ombra", "Porto ombra", { chiusi: sett(2, 2, 2, 2, 2, 2, 2, 2), tappe: [[false, "31/1/2027 (ipotesi)", "prima", "x"], [false, "senza data", "no", "x"]], scad: [["2027-01-10", "e", 5, "tu", null]] })] };
+G.f.exec = async (_c, a) => { (G.lanci ??= []).push(a.join(" ")); return { code: 0, stdout: '"/claude"', stderr: "" }; };
+let script = false;
+G.f.readTextFile = async (f) => (f.endsWith("centro/dati.py") ? (script ? "x" : null) : f.endsWith("centro-dati.json") ? JSON.stringify(dati) : null);
+G.shared["arturo.capacita"] = { arturo: true };
+G.shared["arturo.casa.progetti"] = [{ chiave: "due-monti", titolo: "Due monti" }];
+G.shared["arturo.casa.larghezza"] = 1100;
+const out = {};
+const senza = new Casa(); senza.init({}, cx); await passa(50);
+G.shared["arturo.casa.vista"] = "linee";
+out.senza = [Boolean(trovaId(senza.render(cx), "casa-viste")), Boolean(trovaId(senza.render(cx), "casa-due-monti"))];
+script = true;
+const c = new Casa(); c.init({}, cx); await passa(50);
+const e = c.render(cx);
+out.righe = trovaId(e, "linee-elenco").__x.figli.map((x) => x.__x.id);
+out.nomi = testi(trovaId(e, "li-tettorosso")).concat(testi(trovaId(e, "li-due-monti")));
+out.tessere = Boolean(trovaId(e, "casa-due-monti"));
+out.rifatti = (G.lanci ?? []).filter((x) => x.includes("dati.py")).length;
+c.filtro = "gufi"; out.filtro = trovaId(c.render(cx), "linee-elenco").__x.figli.map((x) => x.__x.id);
+c.filtro = "";
+trovaId(c.render(cx), "casa").__x.su.on_key_down({ key: "down", modifiers: {} }, cx); out.giu = c.at;
+trovaId(c.render(cx), "casa-vista-tessere").__x.su.on_click({}, cx);
+out.torna = [G.shared["arturo.casa.vista"], Boolean(trovaId(c.render(cx), "casa-due-monti"))];
+const k = L.leggiCentro(JSON.stringify(dati)), m = L.misure(1100, k), s = (i) => L.segni(k.progetti[i], m, k);
+out.segni = [s(0).scadenze.length, s(0).scaduto, s(2).tappe.length, s(2).scadenze.length];
+out.ordine = L.posto("2026-10-01", m, k) < m.oggi && m.oggi < L.posto("2027-01-10", m, k) && L.posto("2029-01-01", m, k) <= m.disegno;
+out.versione = L.leggiCentro('{"versione":2,"progetti":[]}');
+out.sotto = k.progetti[0].sotto[0].scad.length;
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz744(repo: Path, casa: Path) -> str | None:
+    """La vista Linee dei progetti: tutti i progetti del file, divisi per ritmo, e niente interruttore senza lo script (#8087)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_LINEE)
+    if d is None:
+        return motivo
+    attesi = {"senza": [False, True], "righe": ["li-s-accelera", "li-due-monti", "li-s-regge", "li-porto-ombra", "li-s-fermo", "li-tettorosso"],
+              "nomi": ["Tettorosso", "Fermo da 61 giorni", "Due monti", "Riga di Due monti"], "tessere": False, "filtro": ["li-s-accelera", "li-due-monti"],
+              "giu": 1, "torna": ["tessere", True], "segni": [2, True, 1, 0], "ordine": True, "versione": None, "sotto": 1, "rifatti": 1}
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"vista Linee, {k}: {d.get(k)}, atteso {v}"
+    return None
+
+
+PROVE_PYTHON: dict = {"HZ744": hz744, "HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -36858,6 +36919,9 @@ VELENI += [  # dialoghi
 ]
 
 VELENI += [  # python
+    ('HZ744', 'shared/volta/mods/arturo/linee.js', 'return this.ci && shared(', 'return shared('),
+    ('HZ744', 'shared/volta/mods/arturo/linee-logica.js', '...p.sotto.map((s) => s.nome)', ''),
+    ('HZ744', 'shared/volta/mods/arturo/linee-logica.js', 'if (!tappe.length) for', 'for'),
     ('HZ711', 'shared/volta/mods/arturo/dovetaskui.js', 'const args = this.vista === "domanda" ? daSalvare(this.stato()) : null;', 'const args = null;'),
     ('HZ711', 'shared/volta/mods/arturo/dovetaskui.js', 'this.esempio = null; this.approvato = false; this.domanda = ""; padre', 'this.domanda = ""; padre'),
     ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', '(!d ? null : d.fonte ? "fonte" : d.scelta', '(!d ? null : d.scelta'),
