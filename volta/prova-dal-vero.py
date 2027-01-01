@@ -1153,7 +1153,8 @@ def scenario_compito(b: Banco) -> None:
     b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == schede + 1, "la scheda aperta da ⌘Invio")
     b.scatto("cmd-invio-apre")
 
-    # "Nasce su" sta sopra il dialogo e ne esce da sotto: un clic lì non è un clic fuori, neanche a campo vuoto (#8089)
+    # "Nasce su" sta sopra il dialogo e ne esce: un clic lì non è un clic fuori, neanche a campo vuoto (#8089). Qui il
+    # menu si apre nell'angolo in alto, perché il puntatore vero non c'è
     rallenta(b.c, altra_macchina=1)
     b.aspetta(lambda: len(shared_di(b.c, "arturo.volta.macchine") or []) > 1, "la macchina in più nell'elenco", 60)
     b.tasto("cmd-n")
@@ -1162,10 +1163,10 @@ def scenario_compito(b: Banco) -> None:
     b.c_e("scelta-macchina", "macchina-serra")
     dialogo, menu = (b.prova("elements", "--id", x)["elements"][0] for x in ("compito", "scelta-macchina"))
     b.scatto("nasce-su")
-    sotto = menu["y"] + menu["height"] - 3
-    if sotto <= dialogo["y"] + dialogo["height"]:
+    x, y = menu["x"] + 20, menu["y"] + menu["height"] - 3
+    if dialogo["x"] <= x <= dialogo["x"] + dialogo["width"] and dialogo["y"] <= y <= dialogo["y"] + dialogo["height"]:
         raise Errore("S1: il selettore della macchina non esce dal dialogo, la prova non prova niente: %s, %s" % (dialogo, menu))
-    b.prova("click", str(menu["x"] + 20), str(sotto))
+    b.prova("click", str(x), str(y))
     time.sleep(1)
     if not b.visibile("compito") or not b.visibile("scelta-macchina"):
         raise Errore("S1: un clic sul selettore della macchina chiude il dialogo: %s" % b.ids("compito"))
