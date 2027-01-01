@@ -26,7 +26,16 @@ const portati = new Map(); // sessionId → { nome, quando }
 
 // La casella mostra solo il suggerimento grigio di Claude Code (eraSuggerimento di coda-logica.js)? Scrive la
 // lettera di prova, rilegge e la toglie: con una bozza vera la casella torna com'era. Torna true se era vuota.
-// Il backspace parte anche se la rilettura lancia (rev-5/12): senza, la "x" restava nella bozza.
+// Si toglie anche se la rilettura lancia (rev-5/12): senza, la "x" restava nella bozza.
+// Chi si metteva a scrivere in quei 300 ms perdeva l'ultima lettera e si teneva la "x": il backspace vale dove sta il
+// cursore (1/1/2027). Se la "x" è in testa, o in mezzo a ciò che ha scritto, si toglie contando dall'inizio, e la fine della
+// frase non conta. Sono tasti di un solo hc keys: fra l'uno e l'altro non entra una lettera della persona.
+function togliProva(prima, dopo) {
+  const bozza = testoCasella(prima), ora = dopo?.code === 0 ? testoCasella(dopo.stdout) ?? "" : "";
+  const posto = !ora.startsWith(bozza) ? (ora.startsWith(PROVA_SUGGERIMENTO) ? 0 : -1)
+    : ora.startsWith(bozza + PROVA_SUGGERIMENTO) && ora.length > bozza.length + 1 ? bozza.length : -1;
+  return posto < 0 ? ["backspace"] : ["ctrl+a", ...Array(posto).fill("right"), "delete", "ctrl+e"];
+}
 async function soloSuggerimento(a, schermo) {
   if (!testoCasella(schermo) || dialogoPermesso(schermo)) return false;
   const k = await hc(["keys", a, PROVA_SUGGERIMENTO]);
@@ -36,7 +45,7 @@ async function soloSuggerimento(a, schermo) {
     await pausa(300);
     dopo = await hc(["read", a]);
   } finally {
-    await hc(["keys", a, "backspace"]);
+    await hc(["keys", a, ...togliProva(schermo, dopo)]);
   }
   return dopo.code === 0 && eraSuggerimento(schermo, dopo.stdout);
 }
