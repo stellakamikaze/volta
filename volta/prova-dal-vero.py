@@ -2952,6 +2952,16 @@ def scenario_fai_ora(b: Banco) -> None:
     b.scatto("esc-avvisa")
     if not b.visibile("checklist-corpo") or not b.visibile("checklist-esci"):
         raise Errore("S24: con una scelta fatta il primo Esc chiude la lista, o non avvisa: %s" % b.ids("c"))
+    # un clic fuori dal dialogo fa lo stesso: una spunta ricomincia il conto, il clic avvisa e la lista resta
+    b.clic("ck-t-3")
+    b.non_c_e("checklist-esci")
+    posto = b.prova("elements", "--id", "checklist-corpo")["elements"][0]
+    b.prova("click", str(posto["x"] - 60), str(posto["y"] + 60))
+    time.sleep(1)
+    b.scatto("fuori-avvisa")
+    if not b.visibile("checklist-corpo") or not b.visibile("checklist-esci"):
+        raise Errore("S24: con una scelta fatta un clic fuori chiude la lista, o non avvisa: %s" % b.ids("c"))
+    b.clic("ck-t-3")
     b.clic("ck-n-1")
     time.sleep(1)   # il campo prende il fuoco al giro dopo (apriNota di checklist.js)
     b.scrivi("solo il PDF")
@@ -2997,7 +3007,7 @@ def scenario_fai_ora(b: Banco) -> None:
     b.scatto("non-arrivata")
     if b.visibile("ck-p-1") or not b.visibile("ck-o-1"):
         raise Errore("S24: una voce non arrivata risulta partita, o non si può riprovare: %s" % b.ids("ck-"))
-    b.tasto("escape")
+    b.prova("click", str(posto["x"] - 60), str(posto["y"] + 60))   # senza scelte il clic fuori chiude subito
     b.non_c_e("checklist-corpo")
 
 
@@ -3325,6 +3335,7 @@ VELENI = (
     ("s24", "checklist.js", ".on_click((_e, cx) => this.faiOra(v, cx))", "", "a schermo: ck-p-1"),
     ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "a schermo: checklist-esci"),
     ("s24", "checklist.js", "if (!this.galleggia) cx.bind_keys(TASTI);", "", "il primo Esc chiude la lista"),
+    ("s24", "checklist.js", ", modal: true });", " });", "un clic fuori chiude la lista"),
     ("s24", "giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;", "a schermo: ck-p-1"),
     ("s24", "checklist.js", '.when(ora?.stato === "errore", ', ".when(false, ", "a schermo: ck-e-1"),
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),

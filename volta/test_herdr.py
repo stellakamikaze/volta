@@ -33813,6 +33813,19 @@ out.ricomincia = [avviso(c), esc(c, "checklist"), esc(c, "checklist")];
 c = await lista();
 c.apriNota(1, cx); c.campi[1].v = "i rami bassi"; c.campi[1].h.change({}, cx);
 out.nota = [esc(c, "checklist"), esc(c, "checklist")];
+// un clic fuori: con modal Herdr non chiude, e lo decide la lista; un doppio clic conta una volta, il tasto destro mai
+const { apriChecklist } = await import("./checklist.js");
+let modale = null;
+G.f.openOverlay = (o) => { modale = o.modal === true; return 1; };
+apriChecklist(sessione);
+const fuori = (c, piu = {}) => { const f = trovaId(c.render(cx), "checklist").__x.su.on_mouse_down_out; if (!modale) chiusi++; else f?.({ button: "left", click_count: 1, ...piu }, cx); return chiusi; };
+c = await lista();
+out.fuoriVuota = [fuori(c, { button: "right" }), fuori(c)];
+c = await lista();
+c.gira(1, cx);
+out.fuori = [fuori(c), avviso(c), fuori(c, { click_count: 2 }), fuori(c)];
+c.lista = null; chiusi = 0;
+out.fuoriSenzaLista = fuori(c);
 // un altro messaggio in viaggio verso la sessione: la sua frase non copre l'avviso
 c = await lista();
 c.gira(1, cx); c.leggiPartite = function () { this.occupata = true; };
@@ -33838,12 +33851,15 @@ def hz742(repo: Path, casa: Path) -> str | None:
     d, motivo = con_mod_intero(repo, casa, PROVA_ESC_AVVISA)
     if d is None:
         return motivo
-    frase = "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
+    frase = "Le scelte non sono partite. Un altro Esc o un clic fuori chiude senza mandarle."
     attesi = {
         "vuota": (1, "senza scelte il primo Esc non chiude la lista"),
         "scelta": ([None, 0, frase, 1], "con una scelta il primo Esc chiude la lista, non avvisa, o il secondo non chiude"),
         "ricomincia": ([None, 0, 1], "una scelta nuova dopo l'avviso non ricomincia il conto"),
         "nota": ([0, 1], "con la sola nota il primo Esc chiude"),
+        "fuoriVuota": ([0, 1], "senza scelte un clic fuori non chiude la lista, o la chiude il tasto destro"),
+        "fuori": ([0, frase, 0, 1], "con una scelta il primo clic fuori chiude, non avvisa, o basta un doppio clic"),
+        "fuoriSenzaLista": (1, "senza elenco un clic fuori non chiude"),
         "occupata": ([0, frase], "con un altro messaggio in viaggio l'avviso di Esc non si legge"),
         "blocco": ([None, 0], "il blocco sovrapposto prende Esc al terminale"),
         "stesso": (1, "col nome di prima Esc non chiude Rinomina"),
@@ -34284,6 +34300,10 @@ VELENI = [
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.testo() || this.esci) return this.chiudi();', 'return this.chiudi();'),
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.testo() || this.esci) return this.chiudi();', 'if (this.esci) return this.chiudi();'),
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', ': this.esci ? "Le scelte', ': this.esci && !this.occupata ? "Le scelte'),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'height: 0.82, modal: true });', 'height: 0.82 });'),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'e.button === "left" && ', ''),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', '&& !(e.click_count > 1)', ''),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'return v_flex().id("checklist").on_mouse_down_out((e, cx) => this.fuori(e, cx))', 'return v_flex().id("checklist")'),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', '    cx.bind_keys(TASTI);\n', ''),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'if (cambiato && !this.esci && !this.corso)', 'if (false)'),
     ('HZ743', 'shared/volta/mods/arturo/sessioni.js', ' && !COMUNI.has(w)', ''),
