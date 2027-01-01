@@ -17,6 +17,10 @@ import { rinominaDa, COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
 import { nomeNuovo, nomeProgetto, slug } from "./sessioni.js";
 import { rinominaProgetto, titoloProgetto, frasiRinomina } from "./operazioni.js";
 
+// Esc sta fra le regole perché senza lo prende Herdr, che chiude il dialogo al primo colpo anche col nome cambiato (compito.js).
+const CONTESTO = "RinominaProgetto";
+const TASTI = [{ keystroke: "escape", action: "rinomina.esc", context: CONTESTO }];
+
 // Uno solo aperto.
 let aperto = null;
 export function apriRinomina(chiave, titolo = "", solo = false) {
@@ -43,6 +47,7 @@ export class RinominaProgetto {
     this.nome.on("change", (_e, cx) => { this.errore = ""; this.esci = false; cx.notify(); });
     this.nome.on("submit", (_e, cx) => this.avanti(cx));
     this.handle = cx.focus_handle();
+    cx.bind_keys(TASTI);
     cx.timer.after(200, () => this.nome.focus());
   }
 
@@ -120,11 +125,9 @@ export class RinominaProgetto {
         .children(frasiRinomina(this.prova.righe).map((r) => div().text_size(TESTO.corpo).text_color(t.foreground).child(r)))
       : div().id("rp-rifiuto").whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(this.prova.testo);
     const avviso = this.errore || d.errore || "";
-    return v_flex().id("rinomina-progetto").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+    return v_flex().id("rinomina-progetto").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
       // Esc chiude; con un nome cambiato il primo Esc avvisa e il secondo chiude
-      .on_key_down((e, cx) => {
-        if (e.key !== "escape") return;
-        cx.stop_propagation();
+      .on_action("rinomina.esc", (_e, cx) => {
         const cambiato = this.nome.value().trim() !== this.titolo;
         if (cambiato && !this.esci && !this.corso) { this.esci = true; this.errore = "Premi di nuovo Esc per chiudere senza rinominare."; cx.notify(); return; }
         this.chiudi();

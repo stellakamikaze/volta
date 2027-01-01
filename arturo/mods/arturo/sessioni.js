@@ -119,6 +119,14 @@ export const progettoApribile = (p) => Boolean(p) && (Object.keys(NOTI).length =
 // mod e non hanno NOTI (#7822).
 export const nomeVisto = (p, noti) => progettoDi(p, noti).titolo ?? nomeProgetto(p);
 
+// Lo slug come si legge: "due-monti" → "Due monti", "uf" → "UF", "fornitori-di-stampa" → "Fornitori di stampa" (#8085).
+// Una parola di una o due lettere è una sigla, se non è fra queste. "ai" resta una sigla: nei nomi è quasi sempre AI.
+const COMUNI = new Set("a ad al da di e ed i il in la le lo ma ne o od se si su un an at by of on or to".split(" "));
+export function daSlug(s) {
+  const t = s.split(/[-_\s]+/).filter(Boolean).map((w) => (w.length <= 2 && !COMUNI.has(w) ? w.toUpperCase() : w)).join(" ");
+  return t ? t[0].toUpperCase() + t.slice(1) : "";
+}
+
 // Il nome di un progetto per le persone: il titolo noto, altrimenti "due-monti" → "Due monti", "uf" → "UF".
 // Un progetto fatto di soli separatori ("-") non ha parole: vale come senza progetto, invece di far
 // cadere la barra.
@@ -128,8 +136,7 @@ export function nomeProgetto(p) {
   const noto = NOTI[slugDi(s)]?.titolo;
   if (noto) return noto;
   if (/[A-Z]/.test(s)) return s;
-  const t = s.split(/[-_\s]+/).filter(Boolean).map((w) => (w.length <= 2 ? w.toUpperCase() : w)).join(" ");
-  return t ? t[0].toUpperCase() + t.slice(1) : SENZA;
+  return daSlug(s) || SENZA;
 }
 
 // Un nome di Claude è automatico se manca, se è l'id, oppure se è "<cartella>-xx": l'ultimo pezzo della
