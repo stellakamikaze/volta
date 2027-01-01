@@ -5,7 +5,7 @@
 import { div, PathBuilder, Background, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { theme, shared, setShared, run } from "herdr";
-import { ICONA, capsula, gesto } from "./comuni.js";
+import { ICONA, capsula, gesto, scala } from "./comuni.js";
 import { fatto, riapri } from "./azioni.js";
 import { comandoTodo, comandoVaiTodo } from "./comandi.js";
 import { dataBreve, mete, trova } from "./linee-logica.js";
@@ -214,7 +214,7 @@ export class Rami {
       .child(div().flex().flex_row().flex_1().min_h(0).px(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xl)
         .child(v_flex().flex_1().min_w(0).min_h(0)
           .child(div().id("rami-disegno").relative().flex_1().min_h(0)
-            .on_size_change((m) => { const s = `${Math.floor(m.width)}x${Math.floor(m.height)}`; if (shared(MISURA) !== s) setShared(MISURA, s); })
+            .on_size_change((m) => { const s = `${Math.floor(m.width / scala())}x${Math.floor(m.height / scala())}`; if (shared(MISURA) !== s) setShared(MISURA, s); })
             .children(d ? [this.albero(t, p, d)] : []))
           .child(this.lettura(t, p, W)))
         .child(this.avanti(t, p, largo < 900 ? 240 : Math.min(380, Math.round(largo * 0.3)))));

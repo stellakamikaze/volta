@@ -11,7 +11,7 @@ import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
-import { ICONA, punto, colore, pericolo, tasti, tastiPulsanti, giraPulsanti, contorno } from "./comuni.js";
+import { ICONA, punto, colore, pericolo, tasti, tastiPulsanti, giraPulsanti, contorno, scala } from "./comuni.js";
 import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, nodoLayout, STACK, TERMINALE, CASA, CODA, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
@@ -362,7 +362,7 @@ export class Casa {
           // 48: il margine a destra e a sinistra; 8 in più per la barra di scorrimento e gli arrotondamenti,
           // che altrimenti mandano a capo l'ultima tessera della riga (12/11/2026, scatto di hzp)
           // La misura passa da shared: un campo della parte cambiato qui non ridisegna, shared sì.
-          const lw = Math.max(0, Math.floor(m.width) - SPAZIO.xxl * 2 - 8);
+          const lw = Math.max(0, Math.floor(m.width / scala()) - SPAZIO.xxl * 2 - 8);
           if (shared("arturo.casa.larghezza") !== lw) setShared("arturo.casa.larghezza", lw);
         })
         .child(linee ? div() : l.length
