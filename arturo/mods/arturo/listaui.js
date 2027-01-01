@@ -194,10 +194,11 @@ export class ListaDavanti {
     // vuole rimandare preme il numero
     this.leggiPartite();
     if (!x.mando && !this.fine(v) && !x.mandate[n] && !["viaggio", "partita"].includes(this.ora(v)?.stato)) { x.scelte.add(n); x.errore = null; }
-    cx.timer.after(FUOCO_MS, () => {
+    cx.timer.after(FUOCO_MS, (cx) => {
       if (!x.aperte.has(n) || x !== this.stati[this.chi]) return;
       x.campi[n].focus();
       this.pannello.mostraRiga(n);
+      cx.notify();   // lo scorrimento si vede al disegno dopo: senza, a volte la nota restava sotto il piede (1/1/2027)
     });
     cx.notify();
   }

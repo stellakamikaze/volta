@@ -33410,6 +33410,15 @@ clic("ls-1");
 out.apre = [righe()[0], testo("ls-s-1"), testo("lista-avviso"), testo("ls-ok-1")];
 clic("ls-1");
 out.chiude = [righe()[0], testo("lista-manda")];
+// una riga aperta si porta in vista, e poi il pannello si ridisegna
+await passa(100);
+const vere = [p.mostraRiga, cx.notify];
+out.inVista = [];
+p.mostraRiga = (n) => out.inVista.push(n);
+cx.notify = () => out.inVista.push("disegna");
+clic("ls-1"); await passa(100);
+[p.mostraRiga, cx.notify] = vere;
+clic("ls-1");
 clic("ls-n-2");
 out.numero = [righe()[1], testo("lista-manda")];
 clic("ls-n-2");
@@ -33482,6 +33491,8 @@ def hz739(repo: Path, casa: Path) -> str | None:
     d, motivo = con_mod_intero(repo, casa, PROVA_LISTA_NOTE)
     if d is None:
         return motivo
+    if d["inVista"] != ["disegna", 1, "disegna"]:
+        return f"una riga aperta in fondo può restare sotto il piede: {d['inVista']}"
     if d["apre"] != ["1+", "Perché 1", "Arriva alla sessione: Lavora su 1.", "Fatto"] or d["chiude"] != ["1", None]:
         return f"un clic non apre la riga con perché, nota e gesti, o un altro non la chiude: {d['apre']}, {d['chiude']}"
     if d["numero"] != ["2", "Manda · 1"]:
@@ -34198,6 +34209,7 @@ VELENI = [
     ("HZ740", 'shared/volta/mods/arturo/faiora.js', 'b && !b.errore && ora - b.quando < tetto', 'b && ora - b.quando < tetto'),
     ("HZ739", "shared/volta/mods/arturo/lista.js", 'viste?.has(v.n) || ', ''),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'if (caduta && this.fuori) return;', ''),
+    ("HZ739", "shared/volta/mods/arturo/listaui.js", 'this.pannello.mostraRiga(n);\n      cx.notify();', 'this.pannello.mostraRiga(n);'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'p.fatti.has(id) ? "Fatto"', 'false ? "Fatto"'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'if (spunta || nota) out[v.n]', 'if (spunta) out[v.n]'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '=== nota) x.campi[n]?.set_value("");', '=== nota) ;'),
