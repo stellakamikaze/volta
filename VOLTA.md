@@ -486,7 +486,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   divise per ritmo. I dati li scrive `pm/progetti/centro/dati.py` nella cartella di Claude (`cache/centro-dati.json`, al più 1 MiB, il tetto
   di `readTextFile`): dove lo script non c'è, l'interruttore non si mostra. All'apertura i dati più vecchi di dieci minuti si rifanno. I calcoli
   stanno in `linee-logica.js`, il disegno in `linee.js`, con tracciati nativi (`window.paint_path`): 51 righe in una dozzina di ms. Evento
-  d'uso `linee`. Banco HZ744. Per la finestra di prova: i due file nella casa finta, con progetti inventati.
+  d'uso `linee`. Un clic o Invio su una riga apre i Rami di quel progetto al posto dell'elenco (`rami-logica.js` e `rami.js`): un ramo per
+  filone o sottoprogetto, un punto per sessione, a destra tappe e todo; su e giù cambiano progetto, destra e sinistra la sessione, Esc torna
+  alle Linee. Destra e sinistra nelle Linee, o la freccia della riga, aprono i sottoprogetti. Banchi HZ744 e HZ745, scenario S27. Per la finestra di prova: i due file nella casa finta, con progetti inventati.
 - Più progetti insieme (26/11/2026, #6681): nella schermata Progetti (⌘T) ⌘-clic (Ctrl-clic su Windows) sceglie
   o toglie una tessera, Maiusc-clic sceglie l'intervallo dall'ultima scelta, Maiusc+Spazio la tessera sotto il
   cursore, Esc svuota la scelta. Con una scelta il clic semplice sceglie invece di aprire, e la barra della

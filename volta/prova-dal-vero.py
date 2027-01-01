@@ -37,7 +37,7 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      dall'uno all'altra senza perdere niente, S24 Fai ora su
                                                                      una riga della checklist, S25 due liste nelle
                                                                      linguette, S26 la lista della sessione in Da
-                                                                     fare; uno scatto per passo,
+                                                                     fare, S27 le Linee dei progetti e i loro Rami; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -3288,6 +3288,68 @@ def scenario_lista_davanti(b: Banco) -> None:
     b.c_e("ls-v-6")
 
 
+CENTRO = "due-monti"   # il progetto inventato di S27, con un sottoprogetto
+
+
+def semina_centro(c: dict) -> None:
+    """I dati della vista Linee nella casa finta: progetti inventati, uno con un sottoprogetto, e uno script che non rifà niente."""
+    cl = Path(c["home"]) / ".claude"
+    guardia(cl)
+    sett = lambda *fine: [0] * (14 - len(fine)) + list(fine)
+    sessione = lambda giorno, filone, sotto=None: [giorno, "10:00", filone, "Lavoro del %s." % giorno, "il passo dopo.", sotto or CENTRO, sotto]
+    comune = {"stato": "va", "calcolato": False, "riassunto": "", "scaduti": 0, "sess_sett": sett(1, 1, 1, 1), "ultimo": "2026-12-31", "scad": [], "tappe": [], "risultato": None}
+    todo = lambda n, titolo, chi, quando, sotto: [str(n), titolo, chi, quando, "Da fare", "Alta", "Settimana", sotto]
+    progetti = [{**comune, "k": CENTRO, "slug": CENTRO, "nome": "Due monti", "riga": "si pianta a gennaio", "aperti": 3, "chiusi": sett(1, 2, 4, 9),
+                 "sess": [sessione("2026-11-20", "due monti"), sessione("2026-11-25", "recinto"), sessione("2026-12-20", "semina", "orto-gufi"), sessione("2026-12-31", "due monti")],
+                 "todo": [todo(7, "Comprare la rete", "claude", None, None), todo(8, "Potare i meli", "tu", "2026-12-20", "orto-gufi"), todo(9, "Concimare", "decidi", "2027-01-20", None)],
+                 "sotto": [{"slug": "orto-gufi", "nome": "Orto dei gufi", "aperti": 1, "tuoi": 1, "scaduti": 1, "chiusi": sett(1, 3), "nati": sett(), "ultimo": "2026-12-20", "sess_sett": sett(1, 0)}]},
+                {**comune, "k": "porto-ombra", "slug": "porto-ombra", "nome": "Porto ombra", "riga": "aspetta la barca", "aperti": 0, "chiusi": sett(3, 3, 3, 3, 3, 3, 3, 3),
+                 "sess": [], "todo": [], "sotto": [], "tappe": [[False, "31/1/2027", "Verniciare lo scafo", "è asciutto"]], "risultato": "la barca è in acqua · entro 31/5/2027"}]
+    (cl / "pm" / "progetti" / "centro").mkdir(parents=True, exist_ok=True)
+    (cl / "pm" / "progetti" / "centro" / "dati.py").write_text("# finto: la prova usa il file già scritto\n", encoding="utf-8")
+    scrivi_json(cl / "cache" / "centro-dati.json", {"versione": 1, "oggi": "2027-01-01", "letto": "2027-01-01 10:00", "dal": "2026-09-28", "settimane": 14, "progetti": progetti})
+
+
+def scenario_rami(b: Banco) -> None:
+    """S27, le Linee e i Rami dei progetti (#8087): la freccia destra apre i sottoprogetti, un clic su una riga apre i Rami coi
+    suoi soli todo, Esc torna alle Linee col campo pronto, e Invio su un progetto cercato lo apre."""
+    semina_centro(b.c)
+    dentro = "%s/orto-gufi" % CENTRO
+    b.tasto("cmd-t")
+    b.c_e("casa-vista-linee")
+    b.clic("casa-vista-linee")
+    b.c_e("li-%s" % CENTRO, "li-porto-ombra")
+    b.non_c_e("li-%s" % dentro)
+    b.tasto("right")
+    b.c_e("li-%s" % dentro)
+    b.scatto("sottoprogetti")
+    b.clic("li-%s" % dentro)
+    b.c_e("rami-disegno", "rm-t-8")
+    b.non_c_e("casa-viste", "rm-t-7")
+    b.scatto("sottoprogetto")
+    b.tasto("escape")
+    b.c_e("li-%s" % dentro)
+    b.non_c_e("rami-disegno")
+    b.clic("li-%s" % CENTRO)
+    b.c_e("rm-t-7", "rm-t-8", "rm-t-9", "rm-r-2")
+    b.scatto("rami")
+    b.clic("rm-r-2")
+    b.non_c_e("rm-t-7")
+    b.tasto("escape")
+    b.c_e("casa-viste")
+    time.sleep(0.5)   # il campo riprende il fuoco dopo il disegno
+    b.scrivi("porto")
+    b.non_c_e("li-%s" % CENTRO)
+    b.tasto("enter")
+    b.c_e("rami-disegno", "rami-avanti")
+    b.scatto("tappe")
+    b.tasto("escape")
+    b.c_e("casa-vista-tessere")
+    b.clic("casa-vista-tessere")
+    b.c_e("casa-doppioni")
+    b.tasto("escape")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -3301,7 +3363,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
            ("S23 todo e lista insieme", "s23", scenario_liste),
            ("S24 Fai ora", "s24", scenario_fai_ora), ("S25 le linguette", "s25", scenario_linguette),
-           ("S26 la lista della sessione", "s26", scenario_lista_davanti))
+           ("S26 la lista della sessione", "s26", scenario_lista_davanti), ("S27 Linee e Rami", "s27", scenario_rami))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -3390,6 +3452,8 @@ VELENI = (
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
+    ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
+    ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),
     ("s26", "risposte.js", "  const scrive = await liberaInvio(a, schermo.stdout);\n", "  const scrive = null;\n", "secondi alla sessione non è arrivato 'Fai ora"),
     ("s26", "giudice.js", "      if (r?.ok && muto && listaInVista(s.sessionId)) return;\n", "", "lista-manda is covered by toast"),
     ("s26", "giudice.js", "muto && listaInVista(s.sessionId)", "muto", "l'avviso di un invio a lista piegata"),

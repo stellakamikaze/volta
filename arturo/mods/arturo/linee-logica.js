@@ -1,16 +1,16 @@
 // La vista Linee dei progetti senza Herdr (#8087): dal JSON di pm/progetti/centro/dati.py ai progetti con il loro ritmo,
 // alle sezioni, alle misure e ai punti di ogni linea. Niente import di Herdr: il banco la prova con node, linee.js disegna.
 
-const GIORNO = 864e5, SETTIMANA = 7 * GIORNO;
-const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+export const GIORNO = 864e5, SETTIMANA = 7 * GIORNO;
+export const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 // Quanto futuro sta a destra di oggi.
 export const AVANTI_GG = 165;
 // Dopo quanti giorni senza lavoro un progetto è fermo.
 export const FERMO_GG = 14;
 export const RITMI = { accelera: "Accelerano", regge: "Tengono il passo", rallenta: "Rallentano", appena: "Si muovono appena", fermo: "Fermi da più di due settimane" };
 
-const somma = (l) => l.reduce((a, b) => a + b, 0);
-const giorno = (s) => Date.parse(`${String(s).slice(0, 10)}T00:00:00Z`);
+export const somma = (l) => l.reduce((a, b) => a + b, 0);
+export const giorno = (s) => Date.parse(`${String(s).slice(0, 10)}T00:00:00Z`);
 export const giorniFa = (s, oggi) => Math.round((giorno(oggi) - giorno(s)) / GIORNO);
 export const dataBreve = (s) => { const d = new Date(giorno(s)); return `${d.getUTCDate()} ${MESI[d.getUTCMonth()].slice(0, 3).toLowerCase()}`; };
 
@@ -22,12 +22,17 @@ export function ritmo(lav, ultimo, oggi) {
 }
 
 const fermoDa = (n) => (n === null ? "Nessun lavoro registrato" : `Fermo da ${n} giorni`);
-const maiuscola = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+export const maiuscola = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // "31/1/2027 (ipotesi)": la data di una tappa com'è scritta nella rotta. Una data che non si legge non si disegna.
 function tappa([fatta, quando, testo]) {
   const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(quando));
   return m ? { fatta: Boolean(fatta), testo, ipotesi: /ipotesi/.test(quando), giorno: `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` } : null;
 }
+
+const todoAperti = (n) => (n === 1 ? "1 todo aperto" : `${n} todo aperti`);
+// Un sottoprogetto come un progetto: la sua linea, e dalle righe del contenitore le sue sessioni e i suoi todo.
+const dentro = (p, q, l) => ({ ...q, ...l, k: `${p.k}/${q.slug}`, padre: p.k, tappe: [], frase: l.passo === "fermo" ? fermoDa(l.fermo) : todoAperti(q.aperti),
+  sess: (p.sess ?? []).filter((s) => s[6] === q.slug), todo: (p.todo ?? []).filter((s) => s[7] === q.slug), sotto: [] });
 
 // Il JSON letto, pronto da disegnare; null se non è della versione che questa vista conosce.
 export function leggiCentro(testo) {
@@ -40,20 +45,26 @@ export function leggiCentro(testo) {
   const progetti = d.progetti.map((p) => {
     const l = linea(p, p.scad);
     return { ...p, ...l, tappe: (p.tappe ?? []).map(tappa).filter(Boolean), segno: p.stato === "va" ? "working" : p.stato === "fermo" ? "idle" : "blocked",
-      frase: l.passo === "fermo" ? fermoDa(l.fermo) : maiuscola((p.calcolato ? p.riassunto : p.riga) || (p.aperti === 1 ? "1 todo aperto" : `${p.aperti} todo aperti`)),
-      sotto: (p.sotto ?? []).map((q) => ({ ...q, ...linea(q, p.scad.filter((s) => s[4] === q.slug)) })) };
+      frase: l.passo === "fermo" ? fermoDa(l.fermo) : maiuscola((p.calcolato ? p.riassunto : p.riga) || todoAperti(p.aperti)),
+      sotto: (p.sotto ?? []).map((q) => dentro(p, q, linea(q, p.scad.filter((s) => s[4] === q.slug)))) };
   });
   return { oggi: d.oggi, letto: d.letto, dal: d.dal, settimane: d.settimane, progetti };
 }
 
+// Il progetto o il sottoprogetto con quella chiave.
+export const trova = (centro, k) => (centro?.progetti ?? []).flatMap((p) => [p, ...p.sotto]).find((p) => p.k === k) ?? null;
+
 // Le righe della vista per il filtro `f`: [{ titolo, quanti }] e [{ p }], nell'ordine disegnato. Dentro un ritmo prima chi
-// ha lavorato di più. Il filtro cerca nel nome del progetto e in quelli dei suoi sottoprogetti.
-export function righe(centro, f = "") {
+// ha lavorato di più. Sotto un progetto in `aperti` ci sono i suoi sottoprogetti. Il filtro cerca anche nei loro nomi, e
+// quelli trovati si vedono pure a progetto chiuso.
+export function righe(centro, f = "", aperti = new Set()) {
   const q = String(f).trim().toLowerCase(), out = [];
-  const c_e = (p) => !q || [p.nome, p.slug, ...p.sotto.map((s) => s.nome)].some((n) => String(n ?? "").toLowerCase().includes(q));
+  const trovato = (...nomi) => q && nomi.some((n) => String(n ?? "").toLowerCase().includes(q));
+  const ordine = (l) => l.sort((a, b) => b.ora - a.ora || (a.fermo ?? 999) - (b.fermo ?? 999));
+  const figli = (p) => (aperti.has(p.k) ? p.sotto : p.sotto.filter((s) => trovato(s.nome, s.slug)));
   for (const [passo, titolo] of Object.entries(RITMI)) {
-    const l = (centro?.progetti ?? []).filter((p) => p.passo === passo && c_e(p)).sort((a, b) => b.ora - a.ora || (a.fermo ?? 999) - (b.fermo ?? 999));
-    if (l.length) out.push({ titolo, passo, quanti: l.length }, ...l.map((p) => ({ p })));
+    const l = ordine((centro?.progetti ?? []).filter((p) => p.passo === passo && (!q || trovato(p.nome, p.slug, ...p.sotto.flatMap((s) => [s.nome, s.slug])))));
+    if (l.length) out.push({ titolo, passo, quanti: l.length }, ...l.flatMap((p) => [p, ...ordine([...figli(p)])]).map((p) => ({ p })));
   }
   return out;
 }

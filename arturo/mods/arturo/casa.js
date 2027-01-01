@@ -71,7 +71,7 @@ export class Casa {
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; this.acceso = null; cx.notify(); });
     // la stessa regola del clic: con una selezione Invio sceglie o toglie, non apre una conversazione (#7506)
-    this.input.on("submit", (_e, cx) => { if (this.premi(cx)) return; const l = this.linee.attiva() ? [] : this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
+    this.input.on("submit", (_e, cx) => { if (this.premi(cx)) return; if (this.linee.attiva()) return this.linee.invio(cx); const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
     this.handle = cx.focus_handle();
     // la seconda vista dei progetti, con l'interruttore accanto al titolo (#8087)
     this.linee = new Linee(this);
@@ -112,6 +112,7 @@ export class Casa {
     const a = shared("arturo.casa.apri") ?? 0;
     if (a === this.aperta) return;
     this.aperta = a;
+    this.linee.rami.chiudi();
     this.acceso = null;
     this.filtro = "";
     this.at = 0;
@@ -312,6 +313,7 @@ export class Casa {
       .on_action("pulsanti.avanti", (_e, cx) => this.gira(1, cx))
       .on_action("pulsanti.indietro", (_e, cx) => this.gira(-1, cx))
       .on_key_down((e, cx) => {
+        if (this.linee.tasto(e.key, cx)) return cx.stop_propagation();
         // Esc con una selezione la svuota; senza, torna al terminale come prima
         if (e.key === "escape") {
           if (this.scelti.size) this.scelti = new Set();
@@ -339,7 +341,8 @@ export class Casa {
         cx.stop_propagation();
         cx.notify();
       })
-      .child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
+      // coi Rami di un progetto davanti la testata è la loro (rami.js)
+      .when(!this.linee.dentro(), (el) => el.child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
         .child(h_flex().items_center().gap(SPAZIO.l)
           .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
           .when(this.linee.ci, (el) => el.child(this.linee.interruttore(t)))
@@ -351,7 +354,7 @@ export class Casa {
           .child(n ? barra : linee ? this.linee.legenda(t, lw) : aiuto))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("search")).size(ICONA_MISURA.grande).text_color(t.muted))
-          .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground))))
+          .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))))
       .when(linee, (el) => el.child(this.linee.corpo(this.filtro, this.at, lw)))
       .child(div().id("casa-tessere").when(!linee, (el) => el.flex_1()).when(!linee, (el) => el.pb(SPAZIO.xxl)).overflow_y_scroll().px(SPAZIO.xxl)
         .on_size_change((m) => {

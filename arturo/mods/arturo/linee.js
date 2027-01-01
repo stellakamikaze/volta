@@ -3,16 +3,17 @@
 // pm/progetti/centro/dati.py nella cartella di Claude: dove non c'è, la vista e il suo interruttore non si mostrano.
 // Le linee sono tracciati nativi (window.paint_path): 51 righe costano una dozzina di ms, e seguono il tema da sole.
 
-import { div, PathBuilder, Background } from "gpui-kit";
+import { div, PathBuilder, Background, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { theme, shared, setShared, readTextFile, exec } from "herdr";
 import { casaClaude, config, esiste } from "./config.js";
 import { annota, registra } from "./registro.js";
 import { contaUso } from "./uso.js";
-import { nonLetto, punto } from "./comuni.js";
+import { ICONA, nonLetto, punto } from "./comuni.js";
 import { tettoDi } from "./tetti.js";
 import { dataBreve, leggiCentro, mesi, misure, righe, segni, spessori } from "./linee-logica.js";
-import { PALLINO, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
+import { Rami } from "./rami.js";
+import { ICONA_MISURA, PALLINO, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 const VISTE = { tessere: "Tessere", linee: "Linee" };
 const ALTA = 30, ALTA_FERMO = 22, ASSE = 28;
@@ -30,6 +31,8 @@ export class Linee {
     this.errore = false;
     this.rifatti = 0;      // quando è partito l'ultimo rifacimento dei dati
     this.scorri = ScrollHandle.new();
+    this.aperti = new Set();   // i progetti coi sottoprogetti in vista
+    this.rami = new Rami(this);
   }
 
   attiva() { return this.ci && shared("arturo.casa.vista") === "linee"; }
@@ -78,6 +81,7 @@ export class Linee {
   cambia(k, cx) {
     if (k === (this.attiva() ? "linee" : "tessere")) return;
     setShared("arturo.casa.vista", k);
+    this.rami.chiudi();
     this.casa.at = 0;
     this.casa.scelti = new Set();
     usoLinee(k);
@@ -87,12 +91,64 @@ export class Linee {
   }
 
   // I progetti della vista, nell'ordine disegnato: le frecce girano fra questi.
-  elenco(filtro) { return righe(this.centro, filtro).filter((r) => r.p).map((r) => r.p); }
+  elenco(filtro) { return righe(this.centro, filtro, this.aperti).filter((r) => r.p).map((r) => r.p); }
+
+  // I Rami di un progetto al posto dell'elenco. Il campo di ricerca sparisce, e la tastiera passa alla schermata.
+  dentro() { return this.attiva() && Boolean(this.rami.progetto()); }
+
+  entra(k, cx) {
+    if (!this.rami.apri(k)) return;
+    usoLinee("rami");
+    const padre = this.rami.progetto().padre;
+    if (padre) this.aperti.add(padre);
+    const at = this.elenco(this.casa.filtro).findIndex((p) => p.k === k);
+    if (at >= 0) this.casa.at = at;
+    this.casa.handle.focus();
+    cx.notify();
+  }
+
+  // Alle Linee, sulla riga del progetto lasciato. Il campo prende il fuoco quando è di nuovo disegnato.
+  esci(cx) {
+    this.rami.chiudi();
+    this.mostra(this.casa.filtro, this.casa.at);
+    cx.timer.after(0, () => this.casa.input.focus());
+    cx.notify();
+  }
+
+  invio(cx) {
+    const p = this.dentro() ? null : this.elenco(this.casa.filtro)[this.casa.at];
+    if (p) this.entra(p.k, cx);
+  }
+
+  piega(k, cx) {
+    if (!this.aperti.delete(k)) this.aperti.add(k);
+    cx.notify();
+  }
+
+  // I tasti che la vista tiene per sé; false = li segue casa.js. Nei Rami le frecce cambiano progetto e sessione; nelle
+  // Linee destra e sinistra, a campo vuoto, aprono e chiudono i sottoprogetti.
+  tasto(key, cx) {
+    if (!this.attiva()) return false;
+    const l = this.elenco(this.casa.filtro), p = l[this.casa.at];
+    if (this.dentro()) {
+      if (key === "escape") this.esci(cx);
+      else if (key === "left" || key === "right") this.rami.sessione(key === "left" ? -1 : 1);
+      else if (key === "up" || key === "down") { const q = l[this.casa.at + (key === "up" ? -1 : 1)]; if (q) this.entra(q.k, cx); }
+      else return false;
+    } else if (key === "right" && !this.casa.filtro && p?.sotto.length) this.aperti.add(p.k);
+    else if (key === "left" && !this.casa.filtro && p && (p.padre || this.aperti.has(p.k))) {
+      const k = p.padre ?? p.k;
+      this.aperti.delete(k);
+      this.casa.at = this.elenco("").findIndex((x) => x.k === k);
+    } else return false;
+    cx.notify();
+    return true;
+  }
 
   // La riga sotto il cursore in vista: l'indice conta anche i titoli delle sezioni.
   mostra(filtro, at) {
     let n = -1;
-    const i = righe(this.centro, filtro).findIndex((r) => r.p && ++n === at);
+    const i = righe(this.centro, filtro, this.aperti).findIndex((r) => r.p && ++n === at);
     if (i >= 0) this.scorri.scroll_to_item(i);
   }
 
@@ -133,21 +189,32 @@ export class Linee {
     const fermo = p.passo === "fermo", h = fermo ? ALTA_FERMO : ALTA;
     return h_flex().id(`li-${p.k}`).flex_none().h(h).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(sotto, (el) => el.bg(t.selected)).when(!sotto, (el) => el.hover((st) => st.bg(t.hover)))
-      .on_click((_e, cx) => { this.casa.at = this.elenco(this.casa.filtro).findIndex((x) => x.k === p.k); cx.notify(); })
-      .child(h_flex().flex_none().w(m.nome).px(SPAZIO.m).gap(SPAZIO.m).items_center()
-        .child(punto(t[p.segno], PALLINO))
-        .child(div().flex_1().min_w(0).truncate().text_size(fermo ? TESTO.etichetta : TESTO.corpo).text_color(fermo ? t.muted : t.foreground).child(p.nome)))
+      .on_click((_e, cx) => this.entra(p.k, cx))
+      .child(h_flex().flex_none().w(m.nome).h_full().px(SPAZIO.m).gap(SPAZIO.m).items_center()
+        // un sottoprogetto non ha uno stato suo: al posto del pallino c'è il rientro
+        .child(p.padre ? div().flex_none().w(PALLINO + SPAZIO.xl) : punto(t[p.segno], PALLINO))
+        .child(div().flex_1().min_w(0).truncate().text_size(fermo ? TESTO.etichetta : TESTO.corpo).text_color(fermo ? t.muted : t.foreground).child(p.nome))
+        .when(p.sotto.length > 0, (el) => el.child(this.freccia(t, p))))
       .child(this.disegno(t, p, m, h, tacche[h]))
       .when(m.frase > 0, (el) => el.child(div().flex_1().min_w(0).pl(SPAZIO.l).pr(SPAZIO.m).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(p.frase)));
   }
 
+  // Apre e chiude i sottoprogetti senza entrare nel progetto.
+  freccia(t, p) {
+    return h_flex().id(`li-f-${p.k}`).flex_none().size(PULSANTE.fitto - SPAZIO.s).items_center().justify_center().rounded(RAGGIO.controllo).cursor_pointer().hover((st) => st.bg(t.border))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.piega(p.k, cx); })
+      .child(svg(ICONA(this.aperti.has(p.k) ? "chevron-down" : "chevron-right")).size(ICONA_MISURA.piccola).text_color(t.muted));
+  }
+
   corpo(filtro, at, largo) {
     const t = theme();
+    if (this.dentro() && largo) return this.rami.corpo(largo);
     if (this.errore) return div().id("linee-errore").px(SPAZIO.xxl).py(SPAZIO.m)
       .child(nonLetto(t, "linee-riprova", "Non riesco a leggere i dati dei progetti.", (_e, cx) => this.apri(cx)));
     const attesa = (testo) => div().id("linee-vuoto").px(SPAZIO.xxl).py(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child(testo);
     if (!this.centro || !largo) return attesa("Leggo i tuoi progetti…");
-    const l = righe(this.centro, filtro), m = misure(largo, this.centro);
+    const l = righe(this.centro, filtro, this.aperti), m = misure(largo, this.centro);
     if (!l.length) return attesa("Nessun progetto si chiama così. Prova con meno lettere.");
     const verticali = (xs, h) => xs.reduce((b, x) => b.move_to(x, 0).line_to(x, h), PathBuilder.stroke(1)).build();
     const tacche = Object.fromEntries([ALTA, ALTA_FERMO].map((h) => [h, { griglia: verticali(mesi(m, this.centro).map((x) => x.x), h), oggi: verticali([m.oggi], h) }]));
