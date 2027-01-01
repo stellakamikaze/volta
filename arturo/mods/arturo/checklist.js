@@ -44,7 +44,7 @@ const CONTESTO = "SuCosaLavorare";
 const TASTI = [{ keystroke: "escape", action: "checklist.esc", context: CONTESTO }];
 
 // `s`: { chiave, sessionId, titolo, progetto, ripartenza }, da checklist() di giudice.js.
-// `modal`: il clic fuori non lo chiude Herdr ma fuori(), che con scelte fatte avvisa come Esc (Federico, 1/1/2027).
+// `modal`: il clic fuori non lo chiude Herdr ma fuori(), che con scelte fatte avvisa come Esc (1/1/2027, #8085).
 export function apriChecklist(s) {
   openOverlay({ mod: "arturo", props: { parte: "checklist", sessione: s }, kind: "dialog", width: 760, height: 0.82, modal: true });
 }
