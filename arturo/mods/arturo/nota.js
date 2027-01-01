@@ -173,7 +173,7 @@ export const NOMI_ELEMENTO = {
   "partenza-todo": "Todo da cui partire", "partenza-motivo": "Motivo della partenza",
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
   "benvenuto-base": "Cartella dei progetti", "base-campo": "Percorso della cartella dei progetti", "base-usa": "Usa questa cartella", "base-errore": "Errore della cartella dei progetti",
-  "casa-viste": "Vista dei progetti", linee: "Linee dei progetti", "linee-asse": "Mesi", "linee-elenco": "Elenco delle linee", "linee-legenda": "Legenda delle linee", "linee-letto": "Data dei dati",
+  "casa-viste": "Vista dei progetti", linee: "Linee dei progetti", "linee-asse": "Mesi", "linee-elenco": "Elenco delle linee", "linee-legenda": "Legenda delle linee", "linee-letto": "Data dei dati", "linee-piede": "Piede delle linee",
   "linee-errore": "Dati dei progetti non letti", "linee-riprova": "Riprova", "linee-vuoto": "Nessuna linea",
   rami: "Rami del progetto", "rami-torna": "Torna alle Linee", "rami-testata": "Nome del progetto", "rami-frase": "A che punto è", "rami-dentro": "Sottoprogetti", "rami-disegno": "Storia del progetto",
   "rami-lettura": "Sessione letta", "rami-testo": "Riassunto della sessione", "rami-avanti": "Tappe e todo", "rami-menu": "Menu del progetto", "rami-aggiungi": "Aggiungi un todo", "rami-chiusi": "Todo chiusi da poco", "sposta-todo": "Sposta in un altro progetto", "sposta-elenco": "Progetti dove spostare",

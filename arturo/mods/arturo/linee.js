@@ -17,7 +17,7 @@ import { Rami } from "./rami.js";
 import { ICONA_MISURA, PALLINO, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 const VISTE = { tessere: "Tessere", linee: "Linee" };
-const ALTA = 30, ALTA_FERMO = 22, ASSE = 28;
+const ALTA = 30, ALTA_FERMO = 22, ASSE = 28, LEGENDA_SOPRA = 680;
 // Dati più vecchi di così si rifanno quando la vista si apre.
 export const VECCHI_MS = 10 * 60000;
 export const usoLinee = (gesto) => { registra("linee", { gesto }); contaUso("progetti"); };
@@ -193,7 +193,9 @@ export class Linee {
     if (i >= 0) this.scorri.scroll_to_item(i);
   }
 
-  legenda(t, largo) {
+  // Sotto LEGENDA_SOPRA la legenda sta nel piede: accanto a Nuovo progetto usciva dal margine (1/1/2027, portatile col pannello).
+  legenda(t, largo, piede = false) {
+    if (piede !== (largo < LEGENDA_SOPRA)) return div();
     const voce = (id, path, colore, testo) => h_flex().id(id).gap(SPAZIO.s + 2).items_center()
       .child(div().relative().size(12).flex_none().child(tratto(path, colore, 12, 12))).child(testo);
     return h_flex().id("linee-legenda").gap(SPAZIO.xl).items_center().text_size(TESTO.etichetta).text_color(t.muted)
@@ -268,8 +270,8 @@ export class Linee {
           : h_flex().id(`li-s-${r.passo}`).flex_none().pt(SPAZIO.l).pb(SPAZIO.s).px(SPAZIO.m).gap(SPAZIO.m).items_center()
             .child(div().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(r.titolo))
             .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(String(r.quanti)))))))
-      .child(div().id("linee-letto").flex_none().px(SPAZIO.xxl).py(SPAZIO.s).text_size(TESTO.nota).text_color(t.dim)
-        .child(`${this.centro.progetti.length} progetti · dati del ${dataBreve(this.centro.letto)}, ${this.centro.letto.slice(-5)}`));
+      .child(h_flex().id("linee-piede").flex_none().px(SPAZIO.xxl).py(SPAZIO.s).gap(SPAZIO.l).items_center().child(div().id("linee-letto").flex_1().text_size(TESTO.nota).text_color(t.dim)
+        .child(`${this.centro.progetti.length} progetti · dati del ${dataBreve(this.centro.letto)}, ${this.centro.letto.slice(-5)}`)).child(this.legenda(t, largo, true)));
   }
 }
 
