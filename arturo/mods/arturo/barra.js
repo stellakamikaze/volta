@@ -162,6 +162,7 @@ export class Barra {
   // Esegue un comando già letto da instrada(). Niente await: i lunghi passano da lungo().
   comando({ verbo, arg }, cx) {
     const c = verbo;
+    if (c === "casa" && arg) setShared("arturo.casa.vista", arg);
     if (c === "ci-sei") setShared("arturo.barra.viva", Date.now());
     else if (c === "apri") apriFinestra();
     else if (c === "progetto") { if (arg) this.davanti(c, cx, () => apri(arg)); }

@@ -6765,6 +6765,7 @@ COMANDI = {
     "volta-gruppi-progetto": ["gruppi", "progetto", False], "volta-vista": ["vista", None, False], "volta-vista-sessioni": ["vista", "sessioni", False],
     "reparto-elimina-0061": ["reparto", "reparto-elimina-0061", False], "volta-nuova": ["volta-nuova", None, True],
     "casa": ["casa", None, False], "casa-chiudi": ["casa-chiudi", None, False],
+    "casa-linee": ["casa", "linee", False], "casa-tessere": ["casa", "tessere", False], "casa-boh": [None, None, False],
     "volta-menu-ab12": ["volta-menu", "ab12", False], "volta-altro-ab12": ["volta-altro", "ab12", False],
     "volta-cambia-nome-6162-ab12": ["volta-cambia", "volta-cambia-nome-6162-ab12", False],
     "volta-gesto-stop-ab12": ["volta-gesto", {"verbo": "stop", "id": "ab12"}, False],
@@ -11127,6 +11128,7 @@ def hz96(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in [
         ('else if (c === "casa") { run("layout.select", { stack: STACK, child: CASA }); setShared("arturo.casa.apri", Date.now()); }', "arturo.casa non mostra le tessere col campo vuoto"),
         ('else if (c === "casa-chiudi") terminale();', "arturo.casa-chiudi non torna al terminale"),
+        ('    if (c === "casa" && arg) setShared("arturo.casa.vista", arg);\n', "arturo.casa-linee non sceglie la vista (#8087)"),
         ('else if (c === "casa" && senzaTessere(layout())) this.lungo("volta-nuova", cx, () => nuovaScheda());\n    else if (c === "casa") {', "con un layout senza tessere ⌘T non apre la sessione nuova (#5456)"),
         ("    this.volta.init(cx);\n", "manca la barra"),
         ("    terminale();\n    this.carica(cx);", "all'avvio lo stack non torna al terminale"),
@@ -35807,6 +35809,7 @@ VELENI = [
     ('HZ96', 'shared/volta/mods/arturo/tessere.js', 'Math.floor(((Number(w) || 0) + GAP) / (MIN_W + GAP))', 'Math.ceil(((Number(w) || 0) + GAP) / (MIN_W + GAP))'),
     ('HZ96', 'shared/volta/mods/arturo/tessere.js', 'arrivate instanceof Set && arrivate.has(chiave)', 'arrivate instanceof Set'),
     ('HZ96', 'shared/volta/mods/arturo/comandi.js', '  if (c === "casa" || c === "casa-chiudi") return { verbo: c, arg: null, lungo: false };\n', ''),
+    ('HZ96', 'shared/volta/mods/arturo/barra.js', '    if (c === "casa" && arg) setShared("arturo.casa.vista", arg);\n', ''),
     # #5456: tasto della macchina, guida, note sulle tessere, layout senza tessere
     ('HZ96', 'shared/volta/mods/arturo/tessere.js', 'export const senzaTessere = (lay) => Boolean(lay) && !haTessere(lay);', 'export const senzaTessere = (lay) => !haTessere(lay);'),
     ('HZ96', 'shared/volta/mods/arturo/nota.js', 'tessere: trova(lay, "lavoro")?.active === "casa",', 'tessere: Boolean(trova(lay, "casa")),'),
