@@ -86,6 +86,8 @@ export function giraMovimento(acceso = null) {
 // dell'app e resta dopo un riavvio. `muto` true o false lo mette, null lo gira. Scrive solo se il file non
 // è cambiato nel frattempo, come la pagina di Impostazioni di Herdr: al terzo giro andato a vuoto lo dice.
 export const muto = () => settings()?.sounds?.enabled === false;
+// Le misure di on_size_change sono punti della finestra, quelle del disegno no: con ⌘+ si divide per l'ingrandimento (#8087).
+export const scala = () => Number(settings()?.zoom) || 1;
 async function cambiaPersona(cambia) {
   const file = `${appHome()}/settings.json`;
   let errore = null, rotto = false;

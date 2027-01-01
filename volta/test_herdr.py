@@ -33986,7 +33986,10 @@ out.nomi = testi(trovaId(e, "li-tettorosso")).concat(testi(trovaId(e, "li-due-mo
 out.tessere = Boolean(trovaId(e, "casa-due-monti"));
 // la legenda: accanto al titolo quando c'è posto, nel piede quando la schermata è stretta, mai due volte
 const legende = () => { const x = c.render(cx); return [Boolean(trovaId(x, "linee-legenda")), Boolean(trovaId(trovaId(x, "linee-piede"), "linee-legenda"))]; };
-out.legenda = legende(); G.shared["arturo.casa.larghezza"] = 576; out.legenda.push(...legende()); G.shared["arturo.casa.larghezza"] = 1100;
+out.legenda = legende(); G.shared["arturo.casa.larghezza"] = 576; out.legenda.push(...legende());
+// con ⌘+ la misura arriva in punti della finestra: la schermata la divide, se no il disegno esce dal bordo
+G.f.settings = () => ({ zoom: 1.5 }); trovaId(c.render(cx), "casa-tessere").__x.su.on_size_change({ width: 1584, height: 600 }, cx);
+out.zoom = G.shared["arturo.casa.larghezza"]; G.f.settings = () => ({}); G.shared["arturo.casa.larghezza"] = 1100;
 out.rifatti = (G.lanci ?? []).filter((x) => x.includes("dati.py")).length;
 c.filtro = "gufi"; out.filtro = trovaId(c.render(cx), "linee-elenco").__x.figli.map((x) => x.__x.id);
 c.filtro = "";
@@ -34010,7 +34013,7 @@ def hz744(repo: Path, casa: Path) -> str | None:
         return motivo
     attesi = {"senza": [False, True], "righe": ["li-s-accelera", "li-due-monti", "li-s-regge", "li-porto-ombra", "li-s-fermo", "li-tettorosso"],
               "nomi": ["Tettorosso", "Fermo da 61 giorni", "Due monti", "Riga di Due monti"], "tessere": False, "filtro": ["li-s-accelera", "li-due-monti", "li-due-monti/orto"],
-              "giu": 1, "torna": ["tessere", True], "segni": [2, True, 1, 0], "ordine": True, "versione": None, "sotto": 1, "rifatti": 1, "legenda": [True, False, True, True]}
+              "giu": 1, "torna": ["tessere", True], "segni": [2, True, 1, 0], "ordine": True, "versione": None, "sotto": 1, "rifatti": 1, "legenda": [True, False, True, True], "zoom": 1000}
     for k, v in attesi.items():
         if d.get(k) != v:
             return f"vista Linee, {k}: {d.get(k)}, atteso {v}"
@@ -37165,6 +37168,7 @@ VELENI += [  # python
     ('HZ745', 'shared/volta/mods/arturo/linee-logica.js', ".filter((s) => s[7] === q.slug)", ""),
     ('HZ745', 'shared/volta/mods/arturo/rami-logica.js', "Boolean(b.sotto) - Boolean(a.sotto) || ", ""),
     ('HZ744', 'shared/volta/mods/arturo/linee.js', 'return this.ci && shared(', 'return shared('),
+    ('HZ744', 'shared/volta/mods/arturo/casa.js', 'm.width / scala()', 'm.width'),
     ('HZ744', 'shared/volta/mods/arturo/linee.js', 'if (piede !== (largo < LEGENDA_SOPRA)) return div();', 'if (piede) return div();'),
     ('HZ744', 'shared/volta/mods/arturo/linee-logica.js', '...p.sotto.flatMap((s) => [s.nome, s.slug])', ''),
     ('HZ744', 'shared/volta/mods/arturo/linee-logica.js', 'if (!tappe.length) for', 'for'),
