@@ -13,7 +13,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, notify } from "herdr";
-import { ICONA, tastiPulsanti, giraPulsanti, premiAcceso, contorno } from "./comuni.js";
+import { ICONA, clicFuori, tastiPulsanti, giraPulsanti, premiAcceso, contorno } from "./comuni.js";
 import { DoveTask } from "./dovetaskui.js";
 import { COMANDO_COLLEGA, COMANDO_COPIA } from "./dovetask-logica.js";
 import { registra } from "./registro.js";
@@ -29,7 +29,7 @@ const TASTI = [...tastiPulsanti(CONTESTO), { keystroke: "escape", action: "np.es
 let aperto = null;
 export function apriNuovoProgetto() {
   if (aperto) closeOverlay(aperto);
-  aperto = openOverlay({ mod: "arturo", props: { parte: "nuovoprogetto" }, kind: "dialog", width: 520 });
+  aperto = openOverlay({ mod: "arturo", props: { parte: "nuovoprogetto" }, kind: "dialog", width: 520, modal: true });
   return true;
 }
 
@@ -77,12 +77,15 @@ export class NuovoProgetto {
   gira(verso, cx) { giraPulsanti(this, verso); this.vaiA(this.acceso); cx.notify(); }
 
   // Esc chiude; con qualcosa di scritto il primo Esc avvisa e il secondo chiude
-  annulla(cx) {
-    cx.stop_propagation();
+  annulla(cx, tasto = true) {
+    if (tasto) cx.stop_propagation();
     const scritto = Boolean(this.nome.value().trim() || this.cosa.value().trim() || this.dove.scritto());
-    if (scritto && !this.esci && !this.corso) { this.esci = true; this.errore = "Premi di nuovo Esc per chiudere senza creare il progetto."; cx.notify(); return; }
+    if (scritto && !this.esci && !this.corso) { this.esci = true; this.errore = "Un altro Esc o un clic fuori chiude senza creare il progetto."; cx.notify(); return; }
     this.chiudi();
   }
+
+  // Un clic fuori vale Esc, ma arriva anche a ciò che c'è sotto (compito.js).
+  fuori(e, cx) { if (clicFuori(e)) this.annulla(cx, false); }
 
   chiudi() { closeOverlay(props().overlay); }
 
@@ -148,6 +151,7 @@ export class NuovoProgetto {
     const invio = this.acceso === "np-descrizione" ? "Invio va a capo" : ["np-nome", "np-cosa"].includes(this.acceso) ? "Invio crea" : "Invio preme";
     // min_h(0): in una finestra bassa il dialogo si stringe e scorre il pezzo di dovetaskui.js, non si tagliano i pulsanti
     return v_flex().id("nuovo-progetto").key_context(CONTESTO).track_focus(this.handle).w_full().min_h(0).p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+      .on_mouse_down_out((e, cx) => this.fuori(e, cx))
       .on_action("pulsanti.avanti", (_e, cx) => this.gira(1, cx))
       .on_action("pulsanti.indietro", (_e, cx) => this.gira(-1, cx))
       .on_action("np.esc", (_e, cx) => this.annulla(cx))

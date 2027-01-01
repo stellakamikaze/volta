@@ -1042,6 +1042,14 @@ class Banco:
         return len(list((Path(self.c["home"]) / ".claude" / "data" / "handoffs" / progetto).glob("HANDOFF_*.md")))
 
 
+def clic_fuori(b: Banco, dialogo: str) -> None:
+    """Un clic a sinistra del dialogo, sul velo. La pausa divide due clic di fila: il secondo di un doppio clic non conta."""
+    posto = b.prova("elements", "--id", dialogo)["elements"][0]
+    time.sleep(1)
+    b.prova("click", str(posto["x"] - 60), str(posto["y"] + 60))
+    time.sleep(1)
+
+
 def compito_nuovo(b: Banco, testo: str, riga: str) -> None:
     """⌘N, il testo, e la riga del progetto proposto a schermo."""
     b.tasto("cmd-n")
@@ -1082,6 +1090,21 @@ def scenario_compito(b: Banco) -> None:
     if len(b.nascite()) != prima:
         raise Errore("S1: Esc ha fatto nascere una sessione")
     b.scatto("esc-chiude")
+
+    # un clic fuori fa come Esc (#8089): a campo vuoto chiude, col testo avvisa e solo il secondo chiude
+    b.tasto("cmd-n")
+    b.c_e("compito")
+    clic_fuori(b, "compito")
+    b.non_c_e("compito")
+    compito_nuovo(b, "%s: nemmeno questo parte" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    clic_fuori(b, "compito")
+    b.scatto("fuori-avvisa")
+    if not b.visibile("compito"):
+        raise Errore("S1: un clic fuori chiude il dialogo col testo scritto")
+    clic_fuori(b, "compito")
+    b.non_c_e("compito")
+    if len(b.nascite()) != prima:
+        raise Errore("S1: un clic fuori ha fatto nascere una sessione")
 
     # con la barra di sinistra nascosta (⌘B) i comandi li legge la barra di stato, che la mostra e li rimanda: due volte
     # di fila, perché il ciclo aspetta il primo prima di leggere il secondo (#7309)
@@ -1129,6 +1152,29 @@ def scenario_compito(b: Banco) -> None:
     nata(b, prima + 4, VINCITORE, "apri la scheda")
     b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == schede + 1, "la scheda aperta da ⌘Invio")
     b.scatto("cmd-invio-apre")
+
+    # "Nasce su" sta sopra il dialogo e ne esce da sotto: un clic lì non è un clic fuori, neanche a campo vuoto (#8089)
+    rallenta(b.c, altra_macchina=1)
+    b.aspetta(lambda: len(shared_di(b.c, "arturo.volta.macchine") or []) > 1, "la macchina in più nell'elenco", 60)
+    b.tasto("cmd-n")
+    b.c_e("compito", "dove-scelta")
+    b.clic("dove-scelta")
+    b.c_e("scelta-macchina", "macchina-serra")
+    dialogo, menu = (b.prova("elements", "--id", x)["elements"][0] for x in ("compito", "scelta-macchina"))
+    b.scatto("nasce-su")
+    sotto = menu["y"] + menu["height"] - 3
+    if sotto <= dialogo["y"] + dialogo["height"]:
+        raise Errore("S1: il selettore della macchina non esce dal dialogo, la prova non prova niente: %s, %s" % (dialogo, menu))
+    b.prova("click", str(menu["x"] + 20), str(sotto))
+    time.sleep(1)
+    if not b.visibile("compito") or not b.visibile("scelta-macchina"):
+        raise Errore("S1: un clic sul selettore della macchina chiude il dialogo: %s" % b.ids("compito"))
+    b.clic("macchina-qui")
+    b.non_c_e("scelta-macchina")
+    b.c_e("compito")
+    clic_fuori(b, "compito")
+    b.non_c_e("compito")
+    rallenta(b.c)
 
     ids = {n["id"] for n in b.nascite()[prima:]}
     b.aspetta(lambda: ids <= {e.get("sid") for e in b.registro("nascita") if e.get("esito") == "ok"},
@@ -1594,7 +1640,14 @@ def scenario_scelta(b: Banco) -> None:
     b.scatto("rinomina-esc")
     if not b.visibile("rinomina-progetto") or not b.visibile("rp-avviso"):
         raise Errore("S8: con un nome scritto il primo Esc chiude Rinomina, o non avvisa: %s" % b.ids("rp-"))
-    b.tasto("escape")
+    # una battuta ricomincia il conto, e un clic fuori fa come Esc (#8089)
+    b.scrivi(" alto")
+    b.non_c_e("rp-avviso")
+    clic_fuori(b, "rinomina-progetto")
+    b.scatto("rinomina-fuori")
+    if not b.visibile("rinomina-progetto") or not b.visibile("rp-avviso"):
+        raise Errore("S8: con un nome scritto un clic fuori chiude Rinomina, o non avvisa: %s" % b.ids("rp-"))
+    clic_fuori(b, "rinomina-progetto")
     b.non_c_e("rinomina-progetto")
     b.c_e("casa-%s" % NELLA_BASE)
     b.tasto("escape")
@@ -2253,9 +2306,10 @@ def scenario_piano(b: Banco) -> None:
 def rallenta(c: dict, **secondi: float) -> None:
     """Rende lenta la sonda finta: `nascita_dura`, quanto dura una nascita, ed `elenco_dopo`, dopo quanto una sessione
     nata entra nell'elenco. `doppioni_dura` rallenta l'Arturo finto: quanto dura Cerca doppioni. `esempio_dura` rallenta
-    il modello finto: quanto dura l'esempio di Nuovo progetto. Senza argomenti torna tutto veloce."""
+    il modello finto: quanto dura l'esempio di Nuovo progetto. `altra_macchina=1` mette nell'elenco una macchina in più.
+    Senza argomenti torna tutto veloce, e la macchina in più sparisce."""
     file = Path(c["finti"]) / "finti.json"
-    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo", "doppioni_dura", "esempio_dura")}
+    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo", "doppioni_dura", "esempio_dura", "altra_macchina")}
     tmp = file.with_name("finti.nuovo")
     scrivi_json(tmp, {**d, **secondi})
     os.replace(tmp, file)
@@ -2509,10 +2563,17 @@ def scenario_dove(b: Banco) -> None:
     b.tasto("escape")
     b.c_e("np-avviso", "nuovo-progetto")
     b.scatto("esc-avvisa")
-    b.tasto("escape")
+    # una battuta ricomincia il conto, e un clic fuori fa come Esc (#8089)
+    b.scrivi("!")
+    b.non_c_e("np-avviso")
+    clic_fuori(b, "nuovo-progetto")
+    b.scatto("fuori-avvisa")
+    if not b.visibile("nuovo-progetto") or not b.visibile("np-avviso"):
+        raise Errore("S21: col testo scritto un clic fuori chiude Nuovo progetto, o non avvisa: %s" % b.ids("np-"))
+    clic_fuori(b, "nuovo-progetto")
     b.non_c_e("nuovo-progetto")
     if scritte() or scelta.exists() or scheda("faro"):
-        raise Errore("S21: chiuso con Esc, e ad Arturo è arrivato %s" % (scritte() or "un progetto o una scelta"))
+        raise Errore("S21: chiuso senza creare, e ad Arturo è arrivato %s" % (scritte() or "un progetto o una scelta"))
 
     # col mouse, fino a Crea: la domanda c'è ancora, la scelta si salva una volta e prima del progetto. Tutto ingrandito, come
     # nella finestra bassa di un portatile: scorre il mezzo, e i pulsanti restano a schermo
@@ -3312,6 +3373,8 @@ VELENI = (
     ("s1", "compito.js", '["enter", "invio"], ', "", "la nascita numero"),
     ("s1", "compito.js", '["tab", "tab"], ', "", "no field has the focus"),
     ("s1", "compito.js", 'TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });', "", "il primo Esc chiude"),
+    ("s1", "comuni.js", 'testo }, kind: "dialog", width: 560, modal: true });', 'testo }, kind: "dialog", width: 560 });', "un clic fuori chiude il dialogo"),
+    ("s1", "compito.js", "if (clicFuori(e) && !shared(SOPRA))", "if (clicFuori(e))", "sul selettore della macchina chiude"),
     ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
     ("s1", "testata.js", "if (Number(shared(\"arturo.barra.viva\")) >= da) return run(`arturo.${c}`);", 'if (Number(shared("arturo.barra.viva")) >= da) return;', "a schermo: compito"),
     ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
@@ -3331,6 +3394,7 @@ VELENI = (
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
     ("s8", "rinominaui.js", "    cx.bind_keys(TASTI);\n", "", "il primo Esc chiude Rinomina"),
+    ("s8", "rinominaui.js", "width: 520, modal: true });", "width: 520 });", "un clic fuori chiude Rinomina"),
     ("s9", "vista.js", ".fermo) usoReparti(\"progetto\"); scopriScheda(); apriTutte(g.chiave, g).catch(", ".fermo) usoReparti(\"progetto\"); Promise.resolve().catch(", "le schede di A e R1"),
     ("s24", "checklist.js", ".on_click((_e, cx) => this.faiOra(v, cx))", "", "a schermo: ck-p-1"),
     ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "a schermo: checklist-esci"),
@@ -3367,6 +3431,7 @@ VELENI = (
     ("s19", "todo.js", ": cima || lista ? null", ": cima ? null", "todo-vuoto"),
     ("s20", "sessioni.js", 'if (!v || voloMuto(v, ora)) return { fai: "lancia" };', 'if (!v) return { fai: "lancia" };', "la risposta nel dialogo riaperto"),
     ("s21", "nuovoui.js", ', { keystroke: "escape", action: "np.esc", context: CONTESTO }]', "]", "a schermo: np-avviso"),
+    ("s21", "nuovoui.js", "width: 520, modal: true });", "width: 520 });", "un clic fuori chiude Nuovo progetto"),
     ("s21", "nuovoui.js", "[...tastiPulsanti(CONTESTO), ", "[", "a schermo: "),
     ("s21", "nuovoui.js", ".w_full().min_h(0).p(", ".w_full().p(", "np-esempio"),
     ("s21", "barra.js", 'else if (c === "collega-database") this.davanti', 'else if (c === "collega-database") this.lungo', "sparire: casa-tessere"),

@@ -17,11 +17,11 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
-import { theme, props, closeOverlay, run, shared, exec, appHome, writeTextFile, readTextFile } from "herdr";
+import { theme, props, closeOverlay, run, shared, setShared, exec, appHome, writeTextFile, readTextFile } from "herdr";
 import { config, cacheVolta } from "./config.js";
 import { creaCartella } from "./dati.js";
 import { progettoDavanti } from "./aperture.js";
-import { ICONA, nasceSu, tasti } from "./comuni.js";
+import { ICONA, SOPRA, clicFuori, nasceSu, tasti } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteCompito, progettiPerCompito, comandoCompito, testoCompito, nomeDetto, serveModello, TESTO_COMPITO_MAX, COMPITO_PAUSA_MS } from "./compito-logica.js";
 import { codifica, impostaProgetti, nomeProgetto, conArturo } from "./sessioni.js";
@@ -60,9 +60,10 @@ export class Compito {
     this.partito = false;
     this.acceso = false;   // il modello piccolo: lo dice arturo.json (compito_modello)
     this.davanti = progettoDavanti();
+    this.toccato();
     this.input = TextareaState.new({ value: this.testo, placeholder: "Cosa c'è da fare?" });
     this.input.set_auto_grow(1, RIGHE_MAX);
-    this.input.on("change", (_e, cx) => { this.testo = this.input.value(); this.esci = false; this.at = null; this.battuta = Date.now(); cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.testo = this.input.value(); this.esci = false; this.at = null; this.battuta = Date.now(); this.toccato(); cx.notify(); });
     // a ogni apertura: rileggere keys.json toglie le regole dei mod
     cx.bind_keys(TASTI);
     this.input.focus();
@@ -131,12 +132,18 @@ export class Compito {
   }
 
   // Col testo scritto il primo Esc avvisa e il secondo chiude, come in Nuovo progetto (#7506).
-  annulla(cx) {
+  annulla(cx, tasto = true) {
     if (!this.testo.trim() || this.esci) return this.chiudi();
     this.esci = true;
-    cx.stop_propagation();
+    if (tasto) cx.stop_propagation();
     cx.notify();
   }
+
+  // Il dialogo è di nuovo davanti: il selettore della macchina, o il dialogo che ne aggiunge una, non c'è più.
+  toccato() { if (shared(SOPRA)) setShared(SOPRA, false); }
+
+  // Un clic fuori vale Esc, ma arriva anche a ciò che c'è sotto: un avviso cliccato apre lo stesso la sua sessione.
+  fuori(e, cx) { if (clicFuori(e) && !shared(SOPRA)) this.annulla(cx, false); }
 
   // Prima il comando, poi la chiusura. `apri`: ⌘Invio, la scheda si apre.
   vai(apri, riga = null) {
@@ -173,11 +180,13 @@ export class Compito {
         .child(div().flex_1().min_w(0).truncate().text_size(TESTO.riga).text_color(t.foreground).child(nome))
         .child(div().flex_none().max_w(260).truncate().text_size(TESTO.etichetta).text_color(proposta ? t.accent : t.dim).child(dopo));
     };
-    const sotto = this.esci ? "Premi di nuovo Esc per chiudere senza far partire la richiesta."
+    const sotto = this.esci ? "Un altro Esc o un clic fuori chiude senza far partire la richiesta."
       : lungo ? `La richiesta è lunga: partono i primi ${TESTO_COMPITO_MAX} caratteri.`
       : this.inVolo ? "Arturo cerca il progetto…"
       : `Invio parte e resti qui · ${tasti().apriCompito} apre · Shift+Invio a capo · ↑↓ progetto · Esc chiude`;
     return v_flex().id("compito").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
+      .on_mouse_down_out((e, cx) => this.fuori(e, cx))
+      .on_mouse_down("left", () => this.toccato())
       .on_action("compito.invio", () => this.vai(false))
       .on_action("compito.apri", () => this.vai(true))
       .on_action("compito.su", (_e, cx) => this.freccia(-1, cx))
