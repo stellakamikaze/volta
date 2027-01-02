@@ -1284,12 +1284,13 @@ HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.j
       file dei dati, divisi per ritmo; senza dati.py niente interruttore; filtro anche sui sottoprogetti; una tappa toglie le scadenze.
 HZ746 i todo e il menu di un progetto dai Rami (#8087, 1/1/2027, con node e le parti vere): argomenti di ogni comando, riga spenta
      finché i dati non sono rifatti, spostamento, riapertura, reparto, e la voce senza scheda che si rinomina e basta.
-HZ747 la mappa Nodi (#8097, 2/1/2027, con node, casa.js, linee.js e nodi.js veri): chi aveva le Linee la trova al loro posto, nessuna
-     scritta sopra un'altra con 51 progetti e 27 sottoprogetti inventati a cinque misure, tutta in vista se la finestra è larga, clic e Invio avvicinano e poi aprono i Rami, Esc
-     torna indietro di un passo per volta, frecce e ricerca, la tappa toccata si salva e torna com'era se non riesce.
-HZ748 temi e filtri della mappa Nodi (#8102, 2/1/2027, con node e le parti vere): quattro divisioni, filtri che si combinano e restano alla
-     riapertura, sottoprogetto staccato dal suo progetto senza perdere "Dentro", tema corretto dal dettaglio, e 120 combinazioni senza scritte
-     sovrapposte. Coi dati di una config senza temi la mappa si divide per tipo.
+HZ747 la mappa Nodi (#8097, in colonne dal #8103, 2/1/2027, con node, casa.js, linee.js e nodi.js veri): chi aveva le Linee la trova al
+     loro posto; 51 progetti e 27 sottoprogetti inventati a sei larghezze, senza una riga sopra un'altra o fuori; i gruppi nell'ordine
+     finché la mappa non si allunga; clic e Invio aprono il dettaglio e poi i Rami, Esc torna indietro di un passo per volta, le frecce
+     vanno alla riga o alla colonna accanto, la ricerca, la tappa toccata si salva e torna com'era se non riesce.
+HZ748 temi, filtri e ordine della mappa Nodi (#8102 e #8103, 2/1/2027, con node e le parti vere): quattro divisioni, filtri che si combinano e
+     restano alla riapertura, ordine per data o per tappa, sottoprogetto staccato dal suo progetto senza perdere "Dentro", tema corretto
+     dal dettaglio, e 240 combinazioni senza righe sovrapposte e in sequenza. Coi dati di una config senza temi la mappa si divide per tipo.
 HZ749 il pannello Da fare segue chi sta davanti (#8103, 2/1/2027, con node, testata.js, barra.js e schedaui.js veri): nascosto con Progetti,
      in vista col Direttore, com'era al terminale; una mano della persona nel frattempo vince; da Progetti al Direttore e ritorno, aperti e
      chiusi in fretta, o dopo una riapertura non resta nello stato sbagliato; una lista che arriva con Progetti davanti aspetta l'uscita.
@@ -34234,9 +34235,12 @@ PROVA_NODI = TESTA_NODI + r"""out.prima = [vede("nodi"), vede("linee"), vede("no
 // con ⌘+ la misura arriva in punti della finestra
 G.f.settings = () => ({ zoom: 2 }); trova("nodi-mappa").__x.su.on_size_change({ width: 2400, height: 1400 }, cx); G.f.settings = () => ({}); out.misura = G.shared["arturo.nodi.misura"];
 c.render(cx); await passa(50);
-out.nodi = nodi(); out.sintesi = testi(trova("nodi-sintesi")); out.reparti = c.linee.nodi.mappa.hub.map((h) => h.nome);
+out.nodi = nodi(); out.sintesi = testi(trova("nodi-sintesi")); out.reparti = c.linee.nodi.mappa().gruppi.map((g) => g.nome);
 out.nomi = [testi(trova("no-due-monti")), testi(trova("no-tettorosso"))];
-const posa = c.linee.nodi.mappa; await c.linee.leggi(cx); c.render(cx); await passa(50); out.ferma = c.linee.nodi.mappa === posa;
+// la posa è la stessa finché non cambia niente, torna uguale coi dati riletti, e si rifà con la larghezza
+const N = c.linee.nodi, scorse = []; N.scorri = { scroll_to_item: (i) => scorse.push(i) };
+const posa = N.mappa(), posti = JSON.stringify([...posa.posti]), ferma = N.mappa() === posa; await c.linee.leggi(cx); c.render(cx); await passa(50); out.ferma = [ferma, JSON.stringify([...N.mappa().posti]) === posti];
+G.shared["arturo.nodi.misura"] = "300x700"; out.stretta = [...new Set([...N.mappa().posti.values()].map((x) => x.x))]; G.shared["arturo.nodi.misura"] = "1200x700";
 premi("no-due-monti"); out.vicino = [c.linee.nodi.vicino(), vede("nodi-dettaglio"), vede("rami"), fuoco];
 out.carta = testi(trova("nodi-dettaglio"));
 premi("nodi-t-3"); out.subito = testi(trova("nodi-tappe")).at(-1); await passa(50); out.tappa = chiamate.splice(0);
@@ -34247,28 +34251,36 @@ batti("escape"); await passa(5); out.esc1 = [vede("rami"), c.linee.nodi.vicino()
 premi("no-due-monti"); out.secondo = [vede("rami")]; premi("rm-s-orto"); batti("escape"); await passa(5); out.secondo.push(c.linee.nodi.vicino());
 batti("escape"); out.esc2 = [c.linee.nodi.vicino(), vede("nodi-dettaglio"), G.fatti.length];
 c.at = 0; c.linee.nodi.mosso = false; invio(); out.cursore = [c.linee.nodi.mosso, c.linee.nodi.vicino()]; invio(); out.avvicinato = c.linee.nodi.vicino(); batti("escape");
-c.at = c.linee.elenco("").findIndex((x) => x.k === "tettorosso"); c.linee.nodi.mosso = true;
-const verso = (k) => { const da = posa.posti.get("tettorosso"), a = posa.posti.get(k); return a.y > da.y ? "down" : "up"; };
-batti(verso("porto-ombra")); out.freccia = c.linee.elenco("")[c.at].k !== "tettorosso";
+// le frecce: su e giù nella colonna, di lato la colonna accanto, e ai bordi il cursore resta dov'è
+const su = () => c.linee.elenco(c.filtro)[c.at].k, va = (...tasti) => tasti.map((t) => { batti(t); return su(); });
+c.at = c.linee.elenco("").findIndex((x) => x.k === "tettorosso"); N.mosso = true; scorse.length = 0;
+out.frecce = va("down", "right", "down", "right", "right", "left", "left", "down", "down", "up"); out.scorse = scorse.slice(0, 3);
+premi("no-due-monti"); batti("down"); out.scorreDettaglio = [N.vicino(), vede("nodi-dettaglio")]; batti("escape");
+c.filtro = "to"; c.at = c.linee.elenco("to").findIndex((x) => x.k === "tettorosso"); out.fraTrovati = [c.linee.elenco("to").map((x) => x.k), N.tasto("left"), va("up")]; c.filtro = "";
 c.filtro = "gufi"; c.at = 0; out.ricerca = c.linee.elenco(c.filtro).map((x) => x.k); invio(); out.cercato = c.linee.nodi.vicino();
 c.filtro = "guf"; out.cambiata = c.linee.nodi.vicino(); c.filtro = "zzz"; out.niente = testi(trova("nodi-sintesi"))[0]; c.filtro = "";
 premi("no-due-monti/orto"); out.sotto = testi(trova("nodi-dettaglio")).slice(0, 8); premi("nodi-piano"); out.vuoto = c.linee.nodi.vicino();
 trova("no-porto-ombra").__x.su.on_mouse_down({}, cx); out.menu = [aperti.at(-1)?.parte, aperti.at(-1)?.k];
 premi("casa-vista-linee"); out.linee = [vede("linee"), vede("nodi"), G.shared["arturo.casa.nodi"]];
-// 51 progetti e 27 sottoprogetti, coi nomi lunghi: nessun riquadro sopra un altro e nessuno fuori dalla mappa
+// 51 progetti e 27 sottoprogetti, coi nomi lunghi: nessuna riga sopra un'altra o sopra un titolo, e nessuna fuori dalla mappa
 const parole = ["Orto", "Festa dei lampioni", "Vasi", "La siepe bassa", "Mercato di Montefosco", "Porto", "Casa in collina", "Il muro al vento", "Semina", "Archivio delle stelle 1927"];
 const gruppi = ["Campi", "Mare", "Officina", "Vita e progetti personali", "Strumenti"], quanti = [18, 4, 11, 6, 12];
 const tanti = gruppi.flatMap((g, i) => Array.from({ length: quanti[i] }, (_, j) => p(`p${i}-${j}`, `${parole[(i * 3 + j) % 10]} ${j}`, g, { chiusi: sett((j * 37) % 90, j * 9),
   sotto: (i === 3 && j === 0 ? 13 : i === 4 && j < 7 ? 2 : 0) ? Array.from({ length: i === 3 ? 13 : 2 }, (_, n) => q(`s${i}-${j}-${n}`, `${parole[(j + n) % 10]} ${n}`)) : [] })));
 const k = L.leggiCentro(JSON.stringify({ ...dati, legami: [], reparti: [gruppi.slice(0, 3), gruppi.slice(3)], progetti: tanti })), tutti = M.nodiDi(k);
-out.quanti = [tanti.length, tutti.length]; out.urti = [];
-for (const [W, H] of [[1500, 800], [1250, 700], [1000, 640], [700, 600], [560, 600]]) {
-  const g = M.posa(tutti, M.repartiDi(k), W, H); let r = g.next(), giri = 0; while (!r.done) { giri++; r = g.next(); }
-  const l = [...r.value.posti.values()], copre = (a, b) => Math.min(a.x + a.b, b.x + b.b) - Math.max(a.x - a.a, b.x - b.a) > 0.5 && a.h + b.h - Math.abs(a.y - b.y) > 0.5;
-  out.urti.push([l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), l.filter((a) => a.x - a.a < -0.5 || a.x + a.b > W + 0.5 || a.y - a.h < -0.5 || a.y + a.h > r.value.H + 0.5).length, giri > 50]);
-}
-// da 1.250 punti in su la mappa sta tutta nella finestra: un reparto affollato non la allunga
-out.alte = [[1250, 750], [1440, 750], [1700, 800], [1900, 900]].map(([W, H]) => { const g = M.posa(tutti, M.repartiDi(k), W, H); let r = g.next(); while (!r.done) r = g.next(); return r.value.H - H; });
+const v = M.vista(k, tutti, {});
+out.quanti = [tanti.length, v.nodi.length];
+// una riga sopra un'altra o sopra un titolo, una fuori, e i gruppi con le righe non attaccate nell'ordine di `nodi`
+const guasti = (nodi, g, W) => { const m = M.posa(nodi, g, W), l = [...m.posti.values()].map((a) => ({ ...a, h: M.RIGA })).concat(m.gruppi.map((a) => ({ ...a, h: 24 })));
+  const copre = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+  const fila = (nome) => { const suoi = nodi.filter((z) => z.gruppo === nome).map((z) => m.posti.get(z.k)); return suoi.every((a, i) => !i || (a.col === suoi[0].col && a.y === suoi[i - 1].y + M.RIGA)); };
+  return [l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), l.filter((a) => a.x < 0 || a.x + a.w > W || a.y < 0 || a.y + a.h > m.H).length, m.posti.size - nodi.length, g.filter((x) => !fila(x)).length]; };
+out.urti = [1500, 1250, 1013, 700, 480, 300].map((W) => guasti(v.nodi, v.gruppi, W));
+out.colonne = [1500, 1013, 700, 480, 300].map((W) => new Set([...M.posa(v.nodi, v.gruppi, W).posti.values()].map((a) => a.x)).size);
+// gruppi finti per misura: nell'ordine se così la mappa è già la più corta, altrimenti dove viene più corta
+const finti = (misure, W) => { const g = misure.map((_, i) => `g${i}`), nodi = misure.flatMap((n, i) => Array.from({ length: n }, (_, j) => ({ k: `${i}-${j}`, gruppo: g[i], padre: null }))), m = M.posa(nodi, g, W); return [m.gruppi.map((a) => Math.round(a.x / (a.w + 34))), m.H]; };
+out.inOrdine = [finti([1, 1, 9, 1], 700), finti([2, 2, 2, 2], 480)]; out.corta = finti([1, 10, 1], 480);
+out.molti = finti(Array.from({ length: 12 }, (_, i) => 3 + (i * 7) % 11), 1500)[0].length;
 console.log(JSON.stringify({ ...out, guasto: G.guasto ?? null }));
 process.exit(0);
 """
@@ -34281,14 +34293,17 @@ def hz747(repo: Path, casa: Path) -> str | None:
         return motivo
     attesi = {"guasto": None, "prima": [True, False, False, True], "misura": "1200x700", "nodi": ["due-monti", "due-monti/orto", "tettorosso", "porto-ombra", "scoglio"],
               "sintesi": ["Questa settimana si sono mossi 2 progetti su 4 e 1 sottoprogetto su 1.", "2 aspettano te: 1 fermo da più di un mese, 1 con qualcosa di scaduto."],
-              "reparti": ["Campi", "Mare", "Altrove"], "nomi": [["Due monti", "61 g"], ["Tettorosso", "92 g"]], "ferma": True, "vicino": ["due-monti", True, False, "campo"],
-              "carta": ["Due monti", "Apri", "Altro", "Tutta la mappa", "Dove finisce", "i meli danno frutti.", "Entro il 31 mag", "A che tappa è. Se è sbagliata, tocca quella giusta",
+              "reparti": ["Campi", "Mare", "Altrove"], "nomi": [["Due monti", "61 g"], ["Tettorosso", "92 g"]], "ferma": [True, True], "stretta": [0], "vicino": ["due-monti", True, False, "campo"],
+              "carta": ["Due monti", "Apri", "Altro", "Chiudi", "Dove finisce", "i meli danno frutti.", "Entro il 31 mag", "Si cita con Porto ombra", "A che tappa è. Se è sbagliata, tocca quella giusta",
                         "Idea", "Accordo", "Lavoro", "Uscita", "Chiusura", "È giusta", "Accordo finisce quando b.", "Manca: comprare la rete.", "Ultimo passo avanti, 1 nov", "piantati i primi."],
               "subito": "Confermata", "tappa": [["--tappa", "due-monti", "3"], ["--adesso"]], "riletta": "È giusta", "nonRiuscita": ["È giusta", 1, 0],
-              "dentro": [True, "Nodi"], "esc1": [False, "due-monti"], "secondo": [True, "due-monti/orto"], "esc2": [None, False, 0], "cursore": [True, None], "avvicinato": "due-monti", "freccia": True,
+              "dentro": [True, "Nodi"], "esc1": [False, "due-monti"], "secondo": [True, "due-monti/orto"], "esc2": [None, False, 0], "cursore": [True, None], "avvicinato": "due-monti",
+              "frecce": ["tettorosso", "porto-ombra", "porto-ombra", "scoglio", "scoglio", "porto-ombra", "due-monti", "due-monti/orto", "tettorosso", "due-monti/orto"], "scorse": [4, 5, 4],
+              "scorreDettaglio": ["due-monti/orto", True], "fraTrovati": [["due-monti/orto", "tettorosso", "porto-ombra"], False, ["due-monti/orto"]],
               "ricerca": ["due-monti/orto"], "cercato": "due-monti/orto", "cambiata": None, "niente": "Nessun progetto si chiama così.",
-              "sotto": ["Orto dei gufi", "Apri", "Altro", "Tutta la mappa", "Dentro Due monti", "Da fare", "Potare · 20 dic", "Ultimo passo"], "vuoto": None, "menu": ["menuprogetto", "porto-ombra"],
-              "linee": [True, False, True], "quanti": [51, 78], "urti": [[0, 0, True]] * 5, "alte": [0, 0, 0, 0]}
+              "sotto": ["Orto dei gufi", "Apri", "Altro", "Chiudi", "Dentro Due monti", "Da fare", "Potare · 20 dic", "Ultimo passo"], "vuoto": None, "menu": ["menuprogetto", "porto-ombra"],
+              "linee": [True, False, True], "quanti": [51, 78], "urti": [[0, 0, 0, 0]] * 6, "colonne": [4, 4, 3, 2, 1],
+              "inOrdine": [[[0, 0, 1, 2], 242], [[0, 0, 1, 1], 176]], "corta": [[0, 1, 0], 264], "molti": 12}
     for k, v in attesi.items():
         if d.get(k) != v:
             return f"mappa Nodi, {k}: {d.get(k)}, atteso {v}"
@@ -34297,8 +34312,9 @@ def hz747(repo: Path, casa: Path) -> str | None:
 
 PROVA_TEMI = TESTA_NODI + r"""
 G.f.exec = async (_c, a) => { if (!a.join(" ").includes("dati.py")) return { code: 0, stdout: '"/claude"', stderr: "" }; chiamate.push(a.slice(1)); return { code: a[1] === "--tema" ? codice : 0, stdout: "", stderr: codice ? "no" : "" }; };
+G.shared["arturo.casa.larghezza"] = 1500;   // sotto i 1.400 i filtri stanno dietro un pulsante
 const N = c.linee.nodi, pronta = async () => { c.render(cx); await passa(50); }, tocca = async (id) => { premi(id); await pronta(); };
-const gruppi = () => N.mappa.hub.map((h) => h.nome), padre = (k) => N.nodi().find((z) => z.k === k)?.padre, accese = (id) => trova(id).__x.figli.map((x) => x.__x.id);
+const gruppi = () => N.mappa().gruppi.map((g) => g.nome), padre = (k) => N.nodi().find((z) => z.k === k)?.padre, accese = (id) => trova(id).__x.figli.map((x) => x.__x.id);
 await pronta(); trova("nodi-mappa").__x.su.on_size_change({ width: 1200, height: 700 }, cx); await pronta();
 // una config vecchia, senza temi: la mappa si divide per tipo e i temi non si vedono
 out.vecchia = [vede("nodi-d-tema"), vede("nodi-d-tipo"), vede("nodi-temi"), gruppi()];
@@ -34318,6 +34334,10 @@ out.resta = G.shared["arturo.nodi.filtri"];
 await tocca("nodi-v-fine"); out.fine = nodi(); await tocca("nodi-v-fermi"); out.fermi = nodi(); await tocca("nodi-v-mossi"); out.mossi = nodi();
 c.filtro = "ombra"; out.nascosto = testi(trova("nodi-sintesi")); c.filtro = "zzz"; out.assente = testi(trova("nodi-sintesi"))[0]; c.filtro = "";
 await tocca("nodi-v-te"); await tocca("nodi-a-0"); await tocca("nodi-a-2"); out.vuota = [testi(trova("nodi-vuota")), vede("nodi-piano")];
+// l'ordine dall'alto: resta con gli altri filtri, e togliere i filtri non lo cambia
+const aDestra = () => nodi().map((k) => testi(trova(`no-${k}`)).at(-1)); await tocca("nodi-d-tipo"); await tocca("nodi-v-tutti"); await tocca("nodi-a-tutti"); rosso.avanza = { ...monti.avanza, t: 1 }; await c.linee.leggi(cx); await pronta();
+out.perData = [nodi(), aDestra(), testi(trova("nodi-regola"))[0], testi(trova("nodi-ordine"))]; await tocca("nodi-o-tappa"); out.perTappa = [nodi(), aDestra(), testi(trova("nodi-regola"))[0]];
+rosso.avanza = null; await c.linee.leggi(cx); await tocca("nodi-d-tema"); await tocca("nodi-v-te"); await tocca("nodi-a-2");
 await tocca("nodi-azzera"); out.azzera = [nodi().length, G.shared["arturo.nodi.filtri"]];
 // il tema si corregge dal dettaglio: subito nel gruppo nuovo, e torna com'era se non si salva
 chiamate.length = 0; await tocca("no-tettorosso"); out.temi = accese("nodi-tema").length;
@@ -34326,25 +34346,25 @@ premi("nodi-s-0"); await passa(50); out.uguale = chiamate.length; await pronta()
 codice = 1; premi("nodi-s-1"); const durante = N.nodi().find((z) => z.k === "tettorosso").gruppo; await passa(50); out.nonRiuscito = [durante, N.nodi().find((z) => z.k === "tettorosso").gruppo, G.avvisi.length, N.temi.size]; codice = 0; chiamate.length = 0;
 batti("escape"); await tocca("no-due-monti/orto"); premi("nodi-s-2"); out.sottotema = N.nodi().find((z) => z.k === "due-monti/orto").gruppo; await passa(50); out.scrittoSotto = chiamate[0];
 batti("escape"); G.shared["arturo.casa.larghezza"] = 800; out.stretta = [vede("nodi-dividi"), testi(trova("nodi-riassunto"))]; premi("nodi-filtri"); out.aperta = [vede("nodi-dividi"), vede("nodi-temi")];
-// ogni divisione con ogni filtro: nessun riquadro sopra un altro, nemmeno sui nomi dei gruppi, e nessuno fuori
+// ogni divisione con ogni filtro e ogni ordine: nessuna riga sopra un'altra o sopra un titolo, nessuna fuori, e dentro i gruppi la sequenza promessa
 const parole = ["Orto", "Festa dei lampioni", "Vasi", "La siepe bassa", "Mercato di Montefosco", "Porto", "Casa in collina", "Il muro al vento", "Semina", "Archivio delle stelle 1927"];
 const tipi = ["Campi", "Mare", "Officina", "Vita e progetti personali", "Strumenti"], quanti = [18, 4, 11, 6, 12], nomiTemi = ["Frutta", "Scritti", "Barche", "Feste e mercati", "Case, muri e siepi", "Motori", "Conti di fine anno", "Viaggi"];
 const giorno = (n) => new Date(Date.UTC(2027, 0, 1) - n * 864e5).toISOString().slice(0, 10);
 const tanti = tipi.flatMap((g, i) => Array.from({ length: quanti[i] }, (_, j) => p(`p${i}-${j}`, `${parole[(i * 3 + j) % 10]} ${j}`, g, { chiusi: sett((j * 37) % 90, j * 9), ultimo: giorno((i + j * 13) % 110), scaduti: Number(j % 7 === 3), tema: nomiTemi[(i * 5 + j * 3) % 8],
   avanza: i < 2 ? avanza(1 + (j % 5), j % 2 ? "tu" : "claude", giorno((j * 19) % 100)) : null, sotto: Array.from({ length: i === 3 && j === 0 ? 13 : i === 4 && j < 7 ? 2 : 0 }, (_, n) => q(`s${i}-${j}-${n}`, `${parole[(j + n) % 10]} ${n}`, { ultimo: giorno((n * 17) % 90), tema: nomiTemi[(j + n) % 8] })) })));
 const k = L.leggiCentro(JSON.stringify({ ...dati, legami: [], reparti: [tipi.slice(0, 3), tipi.slice(3)], temi: [nomiTemi.slice(0, 4), nomiTemi.slice(4)], progetti: tanti })), tutti = M.nodiDi(k), prima = JSON.stringify(tutti);
-const copre = (a, b) => Math.min(a.x + a.b, b.x + b.b) - Math.max(a.x - a.a, b.x - b.a) > 0.5 && a.h + b.h - Math.abs(a.y - b.y) > 0.5;
+const copre = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+// chi viene prima, scritto qui per conto suo: la tappa se si va per tappe (senza una fine in fondo), poi la data, poi il lavoro
+const dopo = (a, b, ordine) => { const t = (z) => z.p.avanza?.t ?? 9, x = [ordine === "tappa" ? t(a) - t(b) : 0, (b.quando ?? "") < (a.quando ?? "") ? -1 : Number((b.quando ?? "") > (a.quando ?? "")), b.lavoro - a.lavoro].find((n) => n); return x > 0; };
+const disordine = (l, ordine) => l.slice(1).filter((b, i) => dopo(l[i], b, ordine)).length;
 out.rotte = []; out.provate = 0;
-for (const [W, H] of [[1113, 690], [1500, 800], [640, 450]]) for (const div of ["tema", "tipo", "tappa", "passo"]) for (const mostra of Object.keys(M.MOSTRA)) for (const temi of [[], nomiTemi.slice(0, 2)]) {
-  const v = M.vista(k, tutti, { div, mostra, temi }), g = M.posa(v.nodi, v.file, W, H); let r = g.next(); while (!r.done) r = g.next();
-  const l = [...r.value.posti.values(), ...r.value.hub.map((h) => ({ x: h.x, y: h.y, a: h.w / 2, b: h.w / 2, h: 10 }))]; out.provate++;
-  const urti = l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), fuori = l.filter((a) => a.x - a.a < -0.5 || a.x + a.b > W + 0.5 || a.y - a.h < -0.5 || a.y + a.h > r.value.H + 0.5).length;
-  if (urti || fuori || r.value.posti.size !== v.nodi.length) out.rotte.push([W, div, mostra, temi.length, urti, fuori]);
+for (const W of [1500, 1013, 640]) for (const div of ["tema", "tipo", "tappa", "passo"]) for (const mostra of Object.keys(M.MOSTRA)) for (const temi of [[], nomiTemi.slice(0, 2)]) for (const ordine of ["passo", "tappa"]) {
+  const v = M.vista(k, tutti, { div, mostra, temi, ordine }), m = M.posa(v.nodi, v.gruppi, W), l = [...[...m.posti.values()].map((a) => ({ ...a, h: M.RIGA })), ...m.gruppi.map((a) => ({ ...a, h: 24 }))]; out.provate++;
+  const urti = l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), fuori = l.filter((a) => a.x < 0 || a.x + a.w > W || a.y < 0 || a.y + a.h > m.H).length;
+  const male = v.gruppi.reduce((n, g) => n + disordine(v.nodi.filter((z) => z.gruppo === g && !z.padre), ordine), 0) + v.nodi.reduce((n, z, i) => { const figli = v.nodi.slice(i + 1, i + 1 + z.figli.length); return n + (figli.every((f) => f.padre === z.k) ? 0 : 1) + disordine(figli, ordine); }, 0);
+  if (urti || fuori || male || m.posti.size !== v.nodi.length) out.rotte.push([W, div, mostra, temi.length, ordine, urti, fuori, male]);
 }
 out.intatti = JSON.stringify(tutti) === prima;
-// un gruppo con un nodo solo sotto uno affollato: la sua fila resta alta abbastanza da contenerlo
-{ const l = [...tutti.filter((z) => z.gruppo === "Campi"), { ...tutti.find((z) => z.gruppo === "Strumenti" && !z.padre), r: 16 }], g = M.posa(l, [["Campi"], ["Strumenti"]], 1100, 450); let r = g.next(); while (!r.done) r = g.next();
-  const a = r.value.posti.get(l.at(-1).k), h = r.value.hub[1]; out.solo = [a.y + a.h <= r.value.H + 0.5, a.y - a.h >= r.value.H - 64, h.y + 12 <= r.value.H]; }
 out.righe = [M.righeDi(["Frutta", "Scritti"], 400), M.righeDi(nomiTemi, 300) > 2];
 console.log(JSON.stringify({ ...out, guasto: G.guasto ?? null }));
 process.exit(0);
@@ -34433,10 +34453,12 @@ def hz748(repo: Path, casa: Path) -> str | None:
               "te": [["due-monti", "due-monti/orto"], 0, None, ["due-monti", "due-monti/orto"], ["Tutti", "5", "Tocca a te", "2", "Mossi in settimana", "3", "Fermi da un mese", "2", "Con una fine", "1"]],
               "insieme": ["due-monti/orto"], "dueTemi": ["due-monti", "due-monti/orto"], "tolto": ["due-monti"], "resta": {"div": "tema", "mostra": "te", "temi": ["Frutta"]},
               "fine": ["due-monti"], "fermi": ["due-monti", "tettorosso"], "mossi": [], "nascosto": ["C'è, ma i filtri lo nascondono.", "Togli i filtri"], "assente": "Nessun progetto si chiama così.",
-              "vuota": [["Nessun progetto con questi filtri.", "Togli i filtri"], False], "azzera": [5, {"div": "tema", "mostra": "tutti", "temi": []}],
+              "vuota": [["Nessun progetto con questi filtri.", "Togli i filtri"], False], "azzera": [5, {"div": "tema", "mostra": "tutti", "temi": [], "ordine": "tappa"}],
+              "perData": [["due-monti", "due-monti/orto", "tettorosso", "porto-ombra", "scoglio"], ["61 g", "1 g", "61 g", "1 g", "1 g"], "In cima chi si è mosso per ultimo", ["Il più recente", "La tappa, da Idea a Chiusura"]],
+              "perTappa": [["tettorosso", "due-monti", "due-monti/orto", "porto-ombra", "scoglio"], ["Idea", "Accordo", "", "", ""], "Le tappe in fila, in fondo i lavori sempre aperti"],
               "temi": 2, "subito": ["Barche", "tettorosso"], "scritto": [["--tema", "tettorosso", "Barche"], ["--adesso"]], "uguale": 0, "nonRiuscito": ["Scritti", "Frutta", 1, 0],
               "sottotema": "Barche", "scrittoSotto": ["--tema", "due-monti/orto", "Barche"], "stretta": [False, ["Divisa per tema · Tutti · tutti i temi"]], "aperta": [True, True],
-              "rotte": [], "provate": 120, "intatti": True, "solo": [True, True, True], "righe": [1, True]}
+              "rotte": [], "provate": 240, "intatti": True, "righe": [1, True]}
     for k, v in attesi.items():
         if d.get(k) != v:
             return f"temi e filtri della mappa, {k}: {d.get(k)}, atteso {v}"
@@ -37451,26 +37473,37 @@ VELENI += [  # python
     ('HZ749', 'shared/volta/mods/arturo/schedaui.js', "if (!sid || davantiDi(layout()) ||", "if (!sid || codaMostrata(layout()) ||"),
     ('HZ749', 'shared/volta/mods/arturo/schedaui.js', "if (this.leggo || (!this.piena && coperto(layout()))) return;", "if (this.leggo) return;"),
     ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "if (padre?.gruppo === z.gruppo)", "if (z.padre)"),
-    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "if (!nuove.length || ", "if (true || "),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "!z.padre).sort(prima).flatMap(", "!z.padre).flatMap("),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "qui.get(k)).sort(prima);", "qui.get(k));"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "tappaDi(a) - tappaDi(b)) || recente(a, b)", "tappaDi(a) - tappaDi(b))"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', 'ordine === "tappa" && centro?.tappe?.length ? ordine : "passo"', '"passo"'),
     ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "MOSTRA[mostra].si(z, centro.oggi) && (!temi.length || temi.includes(temaDi(z)))", "(mostra !== \"tutti\" ? MOSTRA[mostra].si(z, centro.oggi) : !temi.length || temi.includes(temaDi(z)))"),
     ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', '(div !== "tema" || ci.length) ? div : ci.length ? "tema" : "tipo"', 'true ? div : "tema"'),
     ('HZ748', 'shared/volta/mods/arturo/nodi.js', "this.carta(t, centro, this.tutti()", "this.carta(t, centro, nodi"),
     ('HZ748', 'shared/volta/mods/arturo/nodi.js', "    this.linee.casa.at = 0;\n", ""),
-    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "|${JSON.stringify(filtri())}|${this.dette()}", ""),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', " || this.vista.segno !== segno)", ")"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "ORDINI[c.ordine].regola", "ORDINI.passo.regola"),
     ('HZ748', 'shared/volta/mods/arturo/nodi.js', "sotto: p.sotto.map(tema)", "sotto: p.sotto"),
     ('HZ748', 'shared/volta/mods/arturo/nodi.js', "nascosti = niente && c.filtrata", "nascosti = false && c.filtrata"),
     ('HZ748', 'shared/volta/mods/arturo/nodifiltri.js', "[...c.scelti, x.k]", "[x.k]"),
     ('HZ748', 'shared/volta/mods/arturo/operazioni.js', 'sceltaCentro("tema", k, tema)', 'sceltaCentro("tappa", k, tema)'),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', 'return shared("arturo.casa.nodi") ? shared("arturo.casa.vista") : "nodi";', 'return shared("arturo.casa.vista");'),
-    ('HZ747', 'shared/volta/mods/arturo/casa.js', ' + this.linee.nodi.segno()', ''),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', " || this.posata.W !== W)", ")"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', "this.scorri.scroll_to_item(i + 1);", "this.scorri.scroll_to_item(i);"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', "if (k !== null) this.avvicina(poi);", "if (false) ;"),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "m.width / scala()", "m.width"),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "    if (k === this.vicino()) return this.linee.entra(k, cx);\n", ""),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "this.filtroVisto === this.linee.casa.filtro && ", ""),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "if (dette.get(k) === detta) dette.delete(k);", ""),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', "      this.nodi.riletto();\n", ""),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', "if (this.nodi.attiva()) this.nodi.avvicina(k);", ""),
-    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "if (!m.urti) break;", "break;"),
-    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "stringi(g < 100 ? null : VIE[Math.floor(g / 25) % 3])", 'stringi(g > 200 ? "giu" : null)'),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "  metti(0, (i) => (i ? [qui[i - 1] + 1, qui[i - 1]].filter((j) => j < n) : [0]));\n", ""),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "  metti(0, () => [...alte.keys()].filter((j) => alte.indexOf(alte[j]) === j));", ""),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "Math.floor((W - FRA * (n - 1)) / n)", "Math.floor(W / n)"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "y: da + j * RIGA, w", "y: da + j * (RIGA - 2), w"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "n.col === q.col && (n.y - q.y) * passo > 0", "(n.y - q.y) * passo > 0"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "Math.abs(n.col - q.col) * 1e5 : 0", "0 : 0"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "...citati(centro, p)],\n      tappa", "],\n      tappa"),
     ('HZ746', 'shared/volta/mods/arturo/rami.js', "x.titolo))) this.via.delete(x.id);", "x.titolo))) ;"),
     ('HZ746', 'shared/volta/mods/arturo/linee.js', "      this.rami.riletto();\n", ""),
     ('HZ746', 'shared/volta/mods/arturo/casa.js', ' + this.linee.segno()', ''),

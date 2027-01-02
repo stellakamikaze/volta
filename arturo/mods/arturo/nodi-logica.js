@@ -101,7 +101,7 @@ export function filtriValidi(centro, { div, mostra, temi, ordine } = {}) {
 }
 
 // La mappa coi filtri: { nodi, gruppi }, copie dei nodi di `tutti` coi gruppi della divisione, nell'ordine in cui si leggono. Un sottoprogetto lontano dal suo progetto,
-// in un altro gruppo o col progetto filtrato via, si lega al centro del gruppo. I nodi di partenza restano com'erano.
+// in un altro gruppo o col progetto filtrato via, sta lì come un progetto. I nodi di partenza restano com'erano.
 export function vista(centro, tutti, filtri) {
   const { div, mostra, temi, ordine } = filtriValidi(centro, filtri), { di, file } = DIVISIONI[div], per = new Map(tutti.map((z) => [z.k, z]));
   const nodi = tutti.filter((z) => MOSTRA[mostra].si(z, centro.oggi) && (!temi.length || temi.includes(temaDi(z)))).map((z) => ({ ...z, gruppo: di(z, per.get(z.padre) ?? z, centro), figli: [] }));
