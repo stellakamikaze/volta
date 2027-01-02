@@ -397,7 +397,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il conto per gruppo, le macchine e a destra l'interruttore dei permessi, che dice chi decide adesso e quanti
   Arturo ne ha approvati oggi (#6973, 25/12/2026; Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
   pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
-  torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
+  torna com'era all'uscita; con la schermata Progetti davanti si nasconde, e all'uscita torna (`pannelloDavanti` di `tessere.js`,
+  chiamato dalla testata a ogni cambio del layout, 2/1/2027, #8103). Davanti a un
   progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
   se la sessione davanti ha una lista (`ripartenza`, da /inizio o dal report di /monitor) con voci che il progetto non
   mostra, stanno in testa in un gruppo che si piega (`lista.js`, `listaui.js`). Manda porta alla sessione i

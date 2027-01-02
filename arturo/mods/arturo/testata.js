@@ -17,7 +17,7 @@ import { apriMenuProgetto } from "./menusessione.js";
 import { macchinaBreve, progettoTestata, sintesiTestata, titoloTestata, conArturo, suggerimentiCon } from "./sessioni.js";
 import { segnoDirettore, quanteLavorano } from "./coda-logica.js";
 import { appesa } from "./tetti.js";
-import { codaMostrata } from "./tessere.js";
+import { codaMostrata, davantiDi, pannelloDavanti } from "./tessere.js";
 import { registra } from "./registro.js";
 import { SUGGERIMENTI } from "./aperture.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
@@ -45,6 +45,8 @@ export function progettoAdesso(scelto) {
 import { voce } from "./suggerimenti.js";
 import { SceltaBase } from "./sceltabase.js";
 
+const PANNELLO_MS = 1000;   // quanto si aspetta che il layout dica ciò che un comando ha fatto
+
 function trova(nodo, id) {
   if (nodo?.id === id) return nodo;
   for (const c of nodo?.children ?? []) { const x = trova(c, id); if (x) return x; }
@@ -58,7 +60,31 @@ function trova(nodo, id) {
 // della sessione (22/12/2026). Le schede stanno nella fila sotto
 // (Schede), non più qui.
 export class Testata {
-  render() {
+  // Il pannello Da fare segue chi sta davanti, Progetti o il Direttore (pannelloDavanti di tessere.js). Lo fa la testata:
+  // è sempre in vista e Herdr la ridisegna a ogni cambio del layout, quindi niente timer (#7035, #7299). Un comando non
+  // parte durante un disegno: si guarda in un giro a parte. Uno fermato da QuickJS dopo un secondo si rifà.
+  seguiDavanti(cx) {
+    if (davantiDi(layout()) === (shared("arturo.pannello.davanti")?.dove ?? null) || Date.now() - (this.chiesto ?? 0) < PANNELLO_MS) return;
+    this.chiesto = Date.now();
+    cx.timer.after(0, () => { this.chiesto = 0; this.pannello(); });
+  }
+
+  // `messo`: dove l'ultimo comando ha portato il pannello, finché il layout non lo dice. Chi apre e chiude Progetti in
+  // fretta leggeva il pannello di prima, e restava nascosto. Lo stato sta in shared: una finestra chiusa su Progetti
+  // riapre sul terminale, e il pannello deve tornare.
+  pannello() {
+    const lay = layout(), ora = davantiDi(lay), stato = shared("arturo.pannello.davanti"), p = trova(lay, "pannello");
+    if (!p) return setShared("arturo.pannello.davanti", { dove: ora, prima: null });
+    if (this.messo && (Boolean(p.hidden) === this.messo.nascosto || Date.now() - this.messo.quando > PANNELLO_MS)) this.messo = null;
+    const { fai, dove, prima } = pannelloDavanti(stato, ora, this.messo ? this.messo.nascosto : Boolean(p.hidden), conArturo(shared("arturo.capacita")));
+    setShared("arturo.pannello.davanti", { dove, prima });
+    if (!fai) return;
+    this.messo = { nascosto: fai === "layout.hide", quando: Date.now() };
+    run(fai, { id: "pannello" });
+  }
+
+  render(cx) {
+    this.seguiDavanti(cx);
     const t = theme();
     const s = spaces().find((x) => x.active);
     // col Direttore aperto (step 5 del suo piano, 22/11/2026) la testata dice "Direttore" e niente della sessione
