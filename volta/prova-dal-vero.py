@@ -1447,6 +1447,7 @@ def scenario_direttore(b: Banco) -> None:
     semina_permesso(b.c)
     riga = "coda-rt-qui:%s" % PERMESSO_ID
     b.sgombra()
+    comando(b.c, ["do", "arturo.casa-chiudi"])   # S4 finisce sulla schermata Progetti, che nasconde il pannello (#8103)
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "arturo.coda"])
     if rc != 0:
@@ -2370,6 +2371,11 @@ def scenario_lavoraci(b: Banco) -> None:
     b.scatto("appena-nata")
     b.tasto("cmd-t")
     b.c_e("casa-tessere")
+    # Progetti nasconde il pannello: chi lo riapre a mano lo trova com'era, e Progetti non lo richiude (#8103)
+    b.non_c_e("partenza-lavoraci")
+    b.clic("dafare")
+    b.c_e("partenza-lavoraci", "casa-tessere")
+    time.sleep(1.5)
     b.clic("partenza-lavoraci")
     b.aspetta(lambda: b.arturo("todo", "inizia"), "il todo in corso")
     b.aspetta(lambda: len(b.nascite()) > prima + 1 or "Lavoriamo sul todo" in schermo(b.c, ident), "il todo nella scheda appena nata", 30)
