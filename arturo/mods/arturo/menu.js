@@ -6,7 +6,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from "herdr";
 import { annota } from "./registro.js";
 import { todo, titoloTodo } from "./dati.js";
-import { ICONA, pericolo, tastiMenu } from "./comuni.js";
+import { ICONA, TASTI_CAMPO, avvisoEsci, conAvviso, pericolo, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, fraseGemello, GEMELLO, CHI, PRIORITA, QUANDO } from "./azioni.js";
 import { apriSpostaTodo } from "./spostatodo.js";
 import { TESTO, SPAZIO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
@@ -37,7 +37,7 @@ export function apriMenu(item, progetto, mete = null) {
 }
 
 export function apriNuovo(progetto, titolo) {
-  openOverlay({ mod: "arturo", props: { parte: "nuovo", progetto, titolo }, kind: "dialog", width: 520 });
+  openOverlay({ mod: "arturo", props: { parte: "nuovo", progetto, titolo }, kind: "dialog", width: 520, modal: true });
 }
 
 const fermaClic = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
@@ -144,11 +144,13 @@ export class Nuovo {
     this.inCorso = false;
     this.gemello = null;   // la frase sul todo quasi uguale: resta finché il titolo non cambia
     this.input = InputState.new({ placeholder: "Cosa c'è da fare?" });
-    this.input.on("change", (_e, cx) => { this.gemello = null; cx.notify(); });
+    this.esci = false;   // l'avviso di Esc e del clic fuori (conAvviso)
+    this.input.on("change", (_e, cx) => { this.gemello = null; this.esci = false; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.aggiungi(cx));
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.handle = cx.focus_handle();
+    cx.bind_keys(TASTI_CAMPO);
   }
 
   chiudi() { closeOverlay(props().overlay); }
@@ -157,6 +159,7 @@ export class Nuovo {
     const a = aggiungi({ titolo: this.input.value(), progetto: this.progetto, chi: this.chi, quando: this.quando });
     if (!a || this.inCorso) return;
     this.inCorso = true;
+    this.esci = false;
     cx.notify();
     const testo = this.input.value();
     cx.spawn(async (cx) => {
@@ -184,8 +187,7 @@ export class Nuovo {
   render() {
     const t = theme();
     const pronto = Boolean(aggiungi({ titolo: this.input.value(), progetto: this.progetto }));
-    return v_flex().id("nuovo").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+    return conAvviso(v_flex().id("nuovo"), this, () => this.input.value().trim() && !this.inCorso).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Aggiungi un todo"))
         .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(this.titolo)))
@@ -193,6 +195,7 @@ export class Nuovo {
         .child(svg(ICONA("plus")).size(ICONA_MISURA.grande).text_color(t.muted))
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
       .when(Boolean(this.gemello), (el) => el.child(div().id("nuovo-gemello").whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(this.gemello)))
+      .when(this.esci, (el) => el.child(div().id("nuovo-esci").whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(avvisoEsci("aggiungere il todo"))))
       .child(this.scelte(t, "Chi lo fa", CHI, this.chi, (v) => { this.chi = v; }))
       .child(this.scelte(t, "Quando", QUANDO, this.quando, (v) => { this.quando = v; }))
       .child(h_flex().gap(SPAZIO.m + 2).items_center()

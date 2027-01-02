@@ -1051,6 +1051,25 @@ def clic_fuori(b: Banco, dialogo: str) -> None:
     time.sleep(1)
 
 
+def avvisa_prima(b: Banco, chi: str, dialogo: str, avviso: str, testo: str) -> None:
+    """Un dialogo con un campo solo (#8101), già aperto: col testo scritto Esc avvisa, una battuta ricomincia il conto, il
+    clic fuori avvisa e il secondo chiude."""
+    time.sleep(0.5)   # il campo prende il fuoco dopo 300 ms
+    b.scrivi(testo)
+    b.tasto("escape")
+    time.sleep(1)
+    b.scatto("%s-esc" % dialogo)
+    if not b.visibile(dialogo) or not b.visibile(avviso):
+        raise Errore("%s: col testo scritto il primo Esc chiude %s, o non avvisa" % (chi, dialogo))
+    b.scrivi(" alto")
+    b.non_c_e(avviso)
+    clic_fuori(b, dialogo)
+    if not b.visibile(dialogo) or not b.visibile(avviso):
+        raise Errore("%s: col testo scritto un clic fuori chiude %s, o non avvisa" % (chi, dialogo))
+    clic_fuori(b, dialogo)
+    b.non_c_e(dialogo)
+
+
 def compito_nuovo(b: Banco, testo: str, riga: str) -> None:
     """⌘N, il testo, e la riga del progetto proposto a schermo."""
     b.tasto("cmd-n")
@@ -2804,6 +2823,13 @@ def scenario_reparti(b: Banco) -> None:
     b.clic("repa-attrezzi")
     b.non_c_e("vgh-soffitta")
 
+    # prima di `prova drag`, che l'app installata può non avere: Esc e il clic fuori non creano il reparto (#8101)
+    b.clic("volta-rep-nuovo")
+    b.c_e("nome-reparto")
+    avvisa_prima(b, "S22", "nome-reparto", "nr-esci", "Cantina")
+    if b.visibile("reph-mio-cantina-alto"):
+        raise Errore("S22: Esc ha creato il reparto")
+
     # in ordine dall'alto in basso, come si vedono
     fila = lambda: [e["id"][4:] for e in sorted(b.prova("elements", "--prefix", "vgh-")["elements"], key=lambda e: e["y"]) if e["id"][4:] in sum(REPARTI.values(), ())]
     prima, ordine = len(b.nascite()), progetti / "reparti.json"
@@ -2886,7 +2912,7 @@ def scenario_reparti(b: Banco) -> None:
     b.c_e("nome-reparto")
     time.sleep(0.5)
     b.scatto("matita")
-    b.tasto("escape")
+    b.tasto("escape")   # il nome è quello di prima: chiude subito
     b.non_c_e("nome-reparto")
     b.c_e("vgh-bussola")
     b.clic("vgh-bussola")
@@ -2968,8 +2994,19 @@ def scenario_liste(b: Banco) -> None:
     b.scatto("todo-con-idee")
     b.clic("todo-aggiungi")
     b.c_e("nuovo")
-    b.tasto("escape")
+    b.tasto("escape")   # a campo vuoto chiude subito
     b.non_c_e("nuovo")
+    b.clic("todo-aggiungi")
+    b.c_e("nuovo")
+    avvisa_prima(b, "S23", "nuovo", "nuovo-esci", "Comprare la colla")
+    if any("colla" in " ".join(a) for a in b.arturo("todo", "aggiungi")):
+        raise Errore("S23: Esc ha aggiunto il todo")
+    # il nome di una sessione, dal tasto destro (#8101)
+    b.clic("vr-qui-%s" % LISTE_ID, destro=True)
+    b.c_e("menu-sessione", "ms-rinomina")
+    b.clic("ms-rinomina")
+    b.c_e("cambio")
+    avvisa_prima(b, "S23", "cambio", "cambio-esci", "Cinque idee")
     b.clic("ling-l-idee")
     b.c_e("scheda-manda", "scheda-perche", "scheda-nota")
     b.scatto("idee-di-nuovo")
@@ -3747,6 +3784,10 @@ VELENI = (
     ("s24", "giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;", "a schermo: ck-p-1"),
     ("s24", "checklist.js", '.when(ora?.stato === "errore", ', ".when(false, ", "a schermo: ck-e-1"),
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
+    ("s22", "repartomenu.js", "    cx.bind_keys(TASTI_CAMPO);\n", "", "il primo Esc chiude nome-reparto"),
+    ("s23", "menu.js", "width: 520, modal: true });", "width: 520 });", "un clic fuori chiude nuovo"),
+    # i tasti legati da Aggiungi un todo valgono per tutta la finestra: toglierli dal solo cambio.js qui non si vede (HZ742 sì)
+    ("s23", "cambio.js", "width: 480, modal: true });", "width: 480 });", "un clic fuori chiude cambio"),
     ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
     ("s22", "repartomenu.js", '    if (nome !== this.titolo) run(comandoReparto(this.id ? "rinomina" : "nuovo", this.id, nome));\n', "", "a schermo: reph-mio-officina"),
     ("s22", "repartiui.js", '    setShared("arturo.volta.vista", nuova);\n', "", "sparire: reph-attrezzi"),
