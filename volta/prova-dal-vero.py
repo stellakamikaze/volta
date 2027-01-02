@@ -38,7 +38,7 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      una riga della checklist, S25 due liste nelle
                                                                      linguette, S26 la lista della sessione in Da
                                                                      fare, S27 le Linee dei progetti, i loro Rami e i comandi sui
-                                                                     todo e sul progetto; uno scatto per passo,
+                                                                     todo e sul progetto, S28 la mappa Nodi; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -3364,6 +3364,8 @@ file = cl / "cache" / "centro-dati.json"
 d = json.loads(file.read_text(encoding="utf-8"))
 if sys.argv[1:2] == ["--nome"]:
     next(p for p in d["progetti"] if p["k"] == sys.argv[2])["nome"] = sys.argv[3]
+if sys.argv[1:2] == ["--tappa"]:
+    next(p for p in d["progetti"] if p["k"] == sys.argv[2])["avanza"].update(t=int(sys.argv[3]), confermata=True)
 chi, stato = {"io": "claude"}, {"fermo": "Bloccato", "in corso": "In corso"}
 for p in d["progetti"]:
     for q in [p, *p["sotto"]]:
@@ -3586,6 +3588,111 @@ def scenario_rami(b: Banco) -> None:
     b.tasto("escape")
 
 
+# I reparti della mappa inventata di S28, con quanti progetti ha ciascuno: 51 con i due di semina_centro, e 27 sottoprogetti.
+MAPPA = (("Campi", 17), ("Mare", 3), ("Officina", 11), ("Vita e progetti personali", 6), ("Strumenti", 12))
+PAROLE = ("Festa dei lampioni", "Vasi", "Mercato di Montefosco", "La siepe bassa", "Semina", "Casa in collina", "Archivio delle stelle", "Molo", "Il muro al vento", "Orologi")
+
+
+def semina_mappa(b: Banco) -> None:
+    """I dati della mappa Nodi: i progetti di semina_centro più quelli inventati qui, coi reparti, i legami e le tappe."""
+    semina_centro(b.c)
+    file = Path(b.c["home"]) / ".claude" / "cache" / "centro-dati.json"
+    d = json.loads(file.read_text(encoding="utf-8"))
+    sett = lambda *fine: [0] * (14 - len(fine)) + list(fine)
+    giorno = lambda n: (datetime.date(2027, 1, 1) - datetime.timedelta(days=n)).isoformat()
+    tappa = lambda t, chi, fa, **piu: {"t": t, "tappa": "", "traguardo": "i meli danno i primi frutti e il recinto regge l'inverno", "manca": "Comprare la rete e chiudere il lato nord", "passo": [giorno(fa), "piantata la prima fila"],
+                                       "chi": chi, "fine": "2027-05-31", "ipotesi": True, "quando": None, "nota": None, "confermata": False, **piu}
+    d["progetti"][0].update(gruppo="Campi", avanza=tappa(2, "tu", 54))
+    d["progetti"][1].update(gruppo="Mare", avanza=tappa(4, "claude", 3, confermata=True))
+    for i, (gruppo, quanti) in enumerate(MAPPA):
+        for j in range(quanti):
+            k = "%s-%d" % (gruppo.split()[0].lower(), j)
+            figli = 13 if (i, j) == (3, 0) else 2 if i == 4 and j < 6 else 1 if i == 0 and j == 0 else 0
+            sotto = [{"slug": "%s-%d" % (k, n), "nome": "%s %d" % (PAROLE[(j + n * 3) % 10], n + 1), "aperti": n, "tuoi": 0, "scaduti": int(n == 5), "chiusi": sett(n * 3, n), "nati": sett(),
+                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1)} for n in range(figli)]
+            d["progetti"].append({**d["progetti"][1], "k": k, "slug": k, "rinomina": None, "nome": "%s %d" % (PAROLE[(i * 3 + j) % 10], j + 1), "riga": "si va avanti", "chiusi": sett((j * 41) % 120, j * 7), "tappe": [], "risultato": None,
+                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
+    d.update(reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
+             nomi_tappe=[["Idea", "si sa che cosa fare"], ["Accordo", "tutti hanno detto sì"], ["Lavoro", "gli alberi sono piantati"], ["Uscita", "la gente entra"], ["Chiusura", "non resta niente da fare"]])
+    if (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])) != (51, 27):
+        raise Errore("S28: la mappa inventata ha %d progetti e %d sottoprogetti" % (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])))
+    scrivi_json(file, d)
+
+
+def mappa_pulita(b: Banco) -> None:
+    """I nodi in vista col loro nome vero, misurato dalla finestra: nessuno ne copre un altro e nessuno esce dalla mappa di lato. Quelli
+    sotto il bordo arrivano scorrendo, e li conta HZ747."""
+    b.aspetta(lambda: len(b.ids("no-")) > 40, "i nodi della mappa", 20)
+    time.sleep(0.5)
+    l = b.prova("elements", "--prefix", "no-")["elements"]
+    mappa = b.prova("elements", "--id", "nodi-mappa")["elements"][0]
+    sopra = [(p["id"], q["id"]) for i, p in enumerate(l) for q in l[i + 1:] if min(p["x"] + p["width"], q["x"] + q["width"]) - max(p["x"], q["x"]) > 1 and min(p["y"] + p["height"], q["y"] + q["height"]) - max(p["y"], q["y"]) > 1]
+    fuori = [p["id"] for p in l if p["x"] < mappa["x"] - 1 or p["x"] + p["width"] > mappa["x"] + mappa["width"] + 1]
+    if sopra or fuori:
+        raise Errore("S28: nodi sovrapposti %s, fuori dalla mappa %s" % (sopra[:5], fuori[:5]))
+
+
+def scenario_nodi(b: Banco) -> None:
+    """S28, la mappa Nodi (#8097): 51 progetti e 27 sottoprogetti inventati senza un nome sopra un altro, nei due temi; un clic
+    avvicina la famiglia, la tappa si corregge dal dettaglio, Invio apre i Rami ed Esc torna indietro di un passo per volta; frecce,
+    ricerca e menu col tasto destro."""
+    semina_mappa(b)
+    file = Path(b.c["home"]) / ".claude" / "cache" / "centro-dati.json"
+    dentro = "%s/orto-gufi" % CENTRO
+    riavvia(b)
+    b.c_e("vgh-%s" % CENTRO, tetto=90)
+    b.tasto("cmd-t")
+    b.c_e("casa-vista-nodi")
+    b.clic("casa-vista-nodi")
+    mappa_pulita(b)
+    b.scatto("mappa")
+    b.clic("no-%s" % CENTRO)
+    b.c_e("nodi-dettaglio", "nodi-t-3", "nodi-giusta", "no-%s" % dentro)
+    b.scatto("famiglia")
+    b.clic("nodi-t-3")
+    b.aspetta(lambda: json.loads(file.read_text(encoding="utf-8"))["progetti"][0]["avanza"]["t"] == 3, "la tappa scritta nei dati")
+    b.non_c_e("nodi-giusta")
+    b.tasto("enter")
+    b.c_e("rami-disegno", "rami-avanti")
+    b.non_c_e("nodi-mappa")
+    b.tasto("escape")
+    b.c_e("nodi-dettaglio")
+    time.sleep(0.5)   # il campo riprende il fuoco dopo il disegno
+    b.clic("no-%s" % dentro)
+    b.scatto("sottoprogetto")
+    b.tasto("escape")
+    b.non_c_e("nodi-dettaglio")
+    b.c_e("nodi-mappa")
+    b.tasto("down")
+    b.tasto("down")
+    b.scatto("cursore")
+    b.scrivi("porto")
+    time.sleep(0.5)
+    b.scatto("ricerca")
+    b.tasto("enter")
+    b.c_e("nodi-dettaglio")
+    b.tasto("enter")
+    b.c_e("rami-disegno")
+    b.tasto("escape")
+    b.c_e("nodi-dettaglio")
+    b.clic("nodi-intera")
+    b.non_c_e("nodi-dettaglio")
+    b.clic("no-porto-ombra", destro=True)
+    b.c_e("menu-progetto", "mp-titolo")
+    b.tasto("escape")
+    b.non_c_e("menu-progetto")
+    riavvia(b, "arturo-carta")
+    b.c_e("vgh-%s" % CENTRO, tetto=90)
+    b.tasto("cmd-t")
+    mappa_pulita(b)
+    b.scatto("mappa-carta")
+    b.clic("no-%s" % CENTRO)
+    b.c_e("nodi-dettaglio")
+    b.scatto("famiglia-carta")
+    b.clic("casa-vista-tessere")
+    b.c_e("casa-doppioni")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -3599,7 +3706,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
            ("S23 todo e lista insieme", "s23", scenario_liste),
            ("S24 Fai ora", "s24", scenario_fai_ora), ("S25 le linguette", "s25", scenario_linguette),
-           ("S26 la lista della sessione", "s26", scenario_lista_davanti), ("S27 Linee e Rami", "s27", scenario_rami))
+           ("S26 la lista della sessione", "s26", scenario_lista_davanti), ("S27 Linee e Rami", "s27", scenario_rami), ("S28 la mappa Nodi", "s28", scenario_nodi))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -3692,6 +3799,8 @@ VELENI = (
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
+    ("s28", "nodi-logica.js", "+ larghezza(testo) + 6", "+ larghezza(testo) * 0.4 + 6", "S28: nodi sovrapposti"),
+    ("s28", "nodi.js", "    this.linee.casa.input.focus();\n    cx.notify();\n  }\n\n  // Invio", "    cx.notify();\n  }\n\n  // Invio", "a schermo: rami-disegno"),
     ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
     ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),
     ("s27", "rami.js", "capsula(t, `rm-c-${x.id}`).relative().flex_none()", "capsula(t, `rm-c-${x.id}`).right(0)", "S27: la capsula copre la nota"),

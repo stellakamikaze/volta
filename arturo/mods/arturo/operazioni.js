@@ -101,6 +101,16 @@ export async function nomeCentro(k, titolo) {
   return { ok: false, testo: "Il nome non è cambiato: riprova fra poco." };
 }
 
+// La tappa di un progetto con una fine, toccata nella mappa Nodi (#8097): la tiene lo stesso script.
+export async function tappaCentro(k, n) {
+  try {
+    const r = await exec((await config()).python, [`${await casaClaude()}/pm/progetti/centro/dati.py`, "--tappa", k, String(n)], { timeout: RINOMINA_MS });
+    if (r.code === 0) return { ok: true };
+    annota("tappa nella vista", prima(r.stderr) || `uscita ${r.code}`);
+  } catch (e) { annota("tappa nella vista", e); }
+  return { ok: false, testo: "Riprova fra poco." };
+}
+
 // L'uscita di rinomina.py, letta. Uscita 0: { ok: true, righe, avvisi, scheda }, con `righe` le voci di cosa cambia
 // ("todo: 3", "handoff: 2 file…") e `scheda` vero se il progetto ha una scheda. Uscita 2 (non si può) e 3 (uso
 // sbagliato): { ok: false, testo } con le parole di Arturo, senza "Errore: ".

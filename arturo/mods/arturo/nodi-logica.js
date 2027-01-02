@@ -85,7 +85,7 @@ export function* posa(nodi, reparti, W, H) {
   // si parte già dall'altezza che di solito basta: su una finestra stretta risparmia i giri a vuoto
   const terra = somma(nodi.map((z) => (2 * raggioPosa(z) + Math.min(NOME_MAX, larghezza(z.nome)) + 56) * Math.max(21, 2 * raggioPosa(z) + 4)));
   let m = null;
-  for (let giro = 0, alta = Math.max(H, Math.round((POSTO * terra) / W)); giro < 8; giro++, alta = Math.round(alta * 1.15)) {
+  for (let giro = 0, alta = Math.max(H, Math.round((POSTO * terra) / W)); giro < 16; giro++, alta = Math.round(alta * 1.08)) {
     m = yield* stendi(nodi, fileDi(reparti, W), W, alta);
     if (!m.urti) break;
   }
