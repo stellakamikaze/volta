@@ -592,7 +592,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   solo selezionare"). "Segna come fatti" scrive i todo uno alla volta e dice in alto quanti ne ha chiusi, perché un avviso copriva
   i pulsanti in basso; chi non si segna resta scelto, con un avviso (HZ736). Con Lavoraci i todo scelti passano in corso e nasce una sessione nuova, una per
   progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `coda-logica.js`): scrive il piano in chat, lo esegue e si
-  ferma quando ogni todo è fatto con la sua prova o aspetta la persona. Riceve solo i numeri dei todo, mai i titoli
+  ferma quando ogni todo è fatto con la sua prova o aspetta la persona. A contesto pieno ruota come le altre: il `/clear`
+  toglie l'obiettivo, quindi la rotazione armata vale come obiettivo raggiunto e i todo rimasti passano nel compito (2/1/2027:
+  prima il testo vietava di ruotare, e due sessioni sono arrivate oltre il 100%). Riceve solo i numeri dei todo, mai i titoli
   (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
   Evento d'uso `piano` (partito, fallito). Quando la sessione è nata un avviso dice progetto, macchina e scheda, e il
