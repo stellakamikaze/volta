@@ -35155,7 +35155,7 @@ VELENI = [
     ('HZ363', 'shared/volta/mods/arturo/todo.js', '    const p = this.progettoDi(x);\n', '    const p = "orto";\n'),
     ('HZ363', 'shared/volta/mods/arturo/todo.js', 'if (this.pianifico || !gruppi.size) return;', 'return;'),
     ('HZ363', 'shared/volta/mods/arturo/coda-logica.js', 'return `/goal Piano su', 'return `Piano su'),
-    ('HZ363', 'shared/volta/mods/arturo/coda-logica.js', 'Il primo: il tool ruota ha risposto', 'Il primo: ha risposto'),
+    ('HZ363', 'shared/volta/mods/arturo/coda-logica.js', 'Prima condizione: il tool ruota ha risposto', 'Prima condizione: ha risposto'),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', ' - dormitiDa(this.congedo[k], this.sonni);', ';'),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', '    this.battito();\n', ''),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', 'if (this.congedo[kc] && dura(kc) < 2 * tettoDi("congeda")) continue;', 'if (this.congedo[kc]) continue;'),

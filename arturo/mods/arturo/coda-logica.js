@@ -135,6 +135,7 @@ export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${String(t.titolo 
 // La rotazione toglie l'obiettivo col /clear, e fino al 2/1/2027 il testo la vietava ("a contesto pieno lascia
 // compattare"): con la compattazione automatica spenta due sessioni sono arrivate al 100% e oltre. Ora ruotare è uno
 // dei due modi di raggiungere l'obiettivo: i todo rimasti passano nel compito, e li porta avanti la sessione nuova.
+// "Basta questo, anche con i todo a metà": senza, in una sessione vera il giudice ha chiesto lo stesso i todo finiti.
 export function testoObiettivo(progetto, ids) {
   const n = ids.map((id) => `#${id}`);
   const uno = n.length === 1;
@@ -146,8 +147,8 @@ export function testoObiettivo(progetto, ids) {
     + "Poi eseguilo tutto senza aspettare un via, e segna fatto ogni todo appena la sua prova regge. "
     + "I freni restano: dove serve una scelta, un invio, un pagamento o un accesso della persona prepara tutto il resto, segna il todo fermo col motivo e passa al prossimo. "
     + `Quando arriva l'avviso CONTEXT WARNING ruota come in ogni sessione: salva, poi chiama il tool ruota, e nel compito scrivi ${uno ? "il numero del todo e i passi" : "i numeri dei todo"} che restano, a che punto sei e come si prova che sono finiti. `
-    + "L'obiettivo è raggiunto in uno di due modi. Il primo: il tool ruota ha risposto \"Rotazione armata\", e il resto lo porta avanti la sessione nuova. "
-    + `Il secondo: l'ultimo messaggio ha una tabella con ${uno ? "la riga del todo" : `una riga per ognuno dei ${n.length} todo`}, e ogni riga dice fatto, con l'uscita della prova, `
+    + "L'obiettivo è raggiunto appena è vera una sola di queste due condizioni. Prima condizione: il tool ruota ha risposto \"Rotazione armata\". Basta questo, anche con i todo a metà e senza tabella: li finisce la sessione nuova. "
+    + `Seconda condizione: l'ultimo messaggio ha una tabella con ${uno ? "la riga del todo" : `una riga per ognuno dei ${n.length} todo`}, e ogni riga dice fatto, con l'uscita della prova, `
     + "oppure fermo, con la domanda precisa per la persona o la sessione che ci lavora.";
 }
 // L'Orchestratore (Fase 2 del piano del 20/11/2026, #6185): la Coda diventa il posto da cui si guidano tutte le
