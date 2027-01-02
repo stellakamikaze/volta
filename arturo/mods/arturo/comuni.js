@@ -497,13 +497,17 @@ export const clicFuori = (e) => e.button === "left" && !(e.click_count > 1);
 // I dialoghi con un campo solo (Aggiungi un todo, il nome o il progetto di una sessione, il nome di un reparto, #8101):
 // Esc e il clic fuori chiudono, e con qualcosa di scritto la prima volta avvisano. Chi lo usa lega TASTI_CAMPO in init,
 // rimette `esci` a false a ogni battuta e mostra l'avviso quando `esci` è vero. Esc sta fra le regole perché senza lo
-// prende Herdr, che chiude al primo colpo (compito.js).
+// prende Herdr, che chiude al primo colpo (compito.js). `menu`: il campo sta in un popup (il menu Altro di un todo, #8105), che
+// Herdr chiude a ogni clic fuori anche con `modal`. Il clic arriva prima qui, e con qualcosa di scritto si ferma.
 const CONTESTO_CAMPO = "DialogoCampo";
 export const TASTI_CAMPO = [{ keystroke: "escape", action: "campo.esc", context: CONTESTO_CAMPO }];
-export function conAvviso(el, d, scritto) {
+export function conAvviso(el, d, scritto, menu = false) {
   const annulla = (cx) => { if (scritto() && !d.esci) { d.esci = true; cx.notify(); } else d.chiudi(); };
   return el.key_context(CONTESTO_CAMPO).on_action("campo.esc", (_e, cx) => annulla(cx))
-    .on_mouse_down_out((e, cx) => { if (clicFuori(e)) annulla(cx); });
+    .on_mouse_down_out((e, cx) => {
+    if (menu) { if (!scritto()) return; cx.stop_propagation(); }
+    if (clicFuori(e)) annulla(cx);
+  });
 }
 export const avvisoEsci = (fine) => `Un altro Esc o un clic fuori chiude senza ${fine}.`;
 

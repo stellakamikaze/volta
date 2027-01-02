@@ -51,9 +51,12 @@ export class Azioni {
     this.at = -1;   // la voce scelta con le frecce; -1 = nessuna
     this.inCorso = false;
     this.mancato = false;   // la scrittura non è riuscita: il campo resta col suo testo (#7885)
+    this.esci = false;   // l'avviso di Esc e del clic fuori (conAvviso)
     this.input = InputState.new({ placeholder: "" });
+    this.input.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.conferma(cx));
     this.handle = cx.focus_handle();
+    cx.bind_keys(TASTI_CAMPO);   // Esc
     cx.timer.after(120, () => { if (!this.scelta) this.handle.focus(); });   // una voce già scelta ha dato il fuoco al suo campo
   }
 
@@ -64,6 +67,7 @@ export class Azioni {
     if (!v.chiede) return this.esegui(v, "", cx);
     this.scelta = v;
     this.mancato = false;
+    this.esci = false;
     this.input.set_value(v.chiede.valore ?? "");
     cx.notify();
     cx.timer.after(60, () => this.input.focus());
@@ -78,9 +82,13 @@ export class Azioni {
     this.esegui(v, testo, cx);
   }
 
+  // Nel campo c'è qualcosa che chiudendo si perde: un testo diverso da quello di partenza, e non già in viaggio.
+  scritto() { return Boolean(this.scelta) && !this.inCorso && this.input.value().trim() !== (this.scelta.chiede.valore ?? ""); }
+
   esegui(v, testo, cx) {
     if (this.inCorso) return;
     this.inCorso = true;
+    this.esci = false;
     cx.notify();
     const titolo = this.item.titolo;
     // prima scrive, poi chiude: un overlay chiuso ferma il suo codice al primo await (9/11/2026)
@@ -118,11 +126,12 @@ export class Azioni {
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground)))
       .when(this.mancato, (el) => el.child(div().whitespace_normal().text_size(TESTO.nota).text_color(t.blocked)
         .child("Non è scritto, e il testo è ancora qui. Invio riprova. Se il todo è cambiato, copia il testo e riapri il menu dalla sua riga.")))
-      .child(div().text_size(TESTO.nota).text_color(t.dim).child(this.inCorso ? "Scrivo…" : "Invio conferma · Esc chiude"));
-    return v_flex().id("azioni").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s + 2).bg(t.popover)
-      // col campo aperto Invio e frecce sono del campo: al menu resta Esc
+      .child(this.esci ? div().id("azioni-esci").whitespace_normal().text_size(TESTO.nota).text_color(t.blocked).child(avvisoEsci(this.scelta.chiede.fine))
+        : div().text_size(TESTO.nota).text_color(t.dim).child(this.inCorso ? "Scrivo…" : "Invio conferma · Esc chiude"));
+    return conAvviso(v_flex().id("azioni"), this, () => this.scritto(), true).track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s + 2).bg(t.popover)
+      // col campo aperto Invio e frecce sono del campo; Esc è di conAvviso
       .on_key_down((e, cx) => {
-        if (this.scelta && e.key !== "escape") return;
+        if (this.scelta) return;
         tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() });
       })
       .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(titoloTodo(this.item.titolo)))

@@ -66,7 +66,7 @@ s24 Fai ora su una riga della checklist (una sessione che riceve, una che non pu
 s25 le linguette: due liste in una sessione, riga aperta sul posto, righe della persona, la × che chiede conferma ·
 s26 la lista della sessione in Da fare: nota, Fai ora, Manda, tempo d'arrivo e righe ferme, la sola nota generale e un
 invio a lista piegata · s27 le Linee dei progetti: sottoprogetti, Rami con clic e Invio, Esc che torna,
-i comandi sui todo (Fatto, Riapri, nome, scadenza, priorità, Sposta) e il menu del progetto (reparto, nome).
+i comandi sui todo (Fatto, Riapri, nome, scadenza, priorità, Sposta), l'avviso di Esc nel menu Altro e il menu del progetto (reparto, nome).
 Anche s11 vuole prima s10.
 
 ```
