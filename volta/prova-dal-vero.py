@@ -3920,7 +3920,7 @@ VELENI = (
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s28", "testata.js", "    this.seguiDavanti(cx);\n", "", "sparire: il pannello a destra"),
     ("s28", "nodi-logica.js", "y: da + j * RIGA, w", "y: da + j * (RIGA - 6), w", "S28: nodi sovrapposti"),
-    ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "i soli nodi dei due temi"),
+    ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "le tappe in fila"),
     ("s28", "nodi-logica.js", "{ prima } = ORDINI[ordine]", "{ prima } = ORDINI.passo", "le tappe in fila"),
     ("s28", "nodi.js", "{ if (k === null) return false; this.intera(); return true; }", "return false;", "a schermo: nodi-mappa"),
     ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
