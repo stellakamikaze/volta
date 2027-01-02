@@ -8,17 +8,18 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { titolo, nomeNuovo, progettoNuovo, nomeProgetto, filtraProgetti, comandoCambio, impostaProgetti } from "./sessioni.js";
+import { TASTI_CAMPO, avvisoEsci, conAvviso } from "./comuni.js";
 import { TESTO, SPAZIO, RAGGIO, PULSANTE } from "./misure.js";
 
 // `noti`: i progetti fra cui scegliere (progettiNoti di sessioni.js), solo per cosa = "progetto".
 export function apriCambio(s, cosa, noti = []) {
-  openOverlay({ mod: "arturo", props: { parte: "cambio", sessione: s, cosa, noti }, kind: "dialog", width: 480 });
+  openOverlay({ mod: "arturo", props: { parte: "cambio", sessione: s, cosa, noti }, kind: "dialog", width: 480, modal: true });
 }
 
 const TESTI = {
-  nome: { titolo: "Rinomina la sessione", campo: "Il nome nuovo", fai: "Rinomina",
+  nome: { titolo: "Rinomina la sessione", campo: "Il nome nuovo", fai: "Rinomina", fine: "rinominare",
     nota: "Il nome resta: il titolo automatico non lo riscrive. Lascia vuoto per tornare al titolo automatico." },
-  progetto: { titolo: "Sposta in un progetto", campo: "Scrivi o scegli un progetto", fai: "Sposta",
+  progetto: { titolo: "Sposta in un progetto", campo: "Scrivi o scegli un progetto", fai: "Sposta", fine: "spostare",
     nota: "La sessione passa nello spazio di quel progetto. Ciò che ha già salvato resta dov'è: da qui in poi salva nel progetto nuovo." },
 };
 
@@ -31,13 +32,16 @@ export class Cambio {
     this.at = -1;   // la voce scelta con le frecce fra i progetti noti; -1 = ciò che è scritto
     this.scritto = false;   // finché la persona non scrive, l'elenco mostra tutti i progetti e non solo quello di adesso
     const valore = this.cosa === "nome" ? titolo(this.s) : String(this.s.progetto ?? "");
+    this.prima = valore;
+    this.esci = false;   // l'avviso di Esc e del clic fuori (conAvviso)
     this.input = InputState.new({ value: valore, placeholder: TESTI[this.cosa].campo });
     if (valore) this.input.set_selected_range({ start: 0, end: valore.length });
-    this.input.on("change", (_e, cx) => { this.at = -1; this.scritto = true; cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.at = -1; this.scritto = true; this.esci = false; cx.notify(); });
     this.input.on("submit", () => this.conferma());
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.handle = cx.focus_handle();
+    cx.bind_keys(TASTI_CAMPO);
   }
 
   chiudi() { closeOverlay(props().overlay); }
@@ -73,10 +77,9 @@ export class Cambio {
       .on_click(() => this.conferma(p))
       .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(t.foreground).child(nomeProgetto(p)))
       .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(p));
-    return v_flex().id("cambio").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
+    return conAvviso(v_flex().id("cambio"), this, () => this.input.value().trim() !== this.prima.trim()).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => {
-        if (e.key === "escape") this.chiudi();
-        else if (e.key === "down" && scelte.length) this.at = (this.at + 1) % scelte.length;
+        if (e.key === "down" && scelte.length) this.at = (this.at + 1) % scelte.length;
         else if (e.key === "up" && scelte.length) this.at = (this.at + scelte.length - 1) % scelte.length;
         else return;
         cx.stop_propagation();
@@ -91,6 +94,7 @@ export class Cambio {
       .when(this.cosa === "progetto" && this.at < 0 && ![ "", this.input.value().trim() ].includes(progettoNuovo(this.input.value())), (el) =>
         el.child(div().text_size(TESTO.etichetta).text_color(t.dim).child(`Diventa: ${progettoNuovo(this.input.value())}`)))
       .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim).child(x.nota))
+      .when(this.esci, (el) => el.child(div().id("cambio-esci").whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(avvisoEsci(x.fine))))
       .child(h_flex().gap(SPAZIO.m + 2).items_center()
         .child(div().id("cambio-fai").px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).cursor_pointer().text_size(TESTO.corpo).font_semibold()
           .bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)

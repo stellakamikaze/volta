@@ -494,6 +494,19 @@ export function apriFinestra() {
 // Il secondo colpo di un doppio clic non conta: chiuderebbe prima di aver letto l'avviso. Il tasto destro mai.
 export const clicFuori = (e) => e.button === "left" && !(e.click_count > 1);
 
+// I dialoghi con un campo solo (Aggiungi un todo, il nome o il progetto di una sessione, il nome di un reparto, #8101):
+// Esc e il clic fuori chiudono, e con qualcosa di scritto la prima volta avvisano. Chi lo usa lega TASTI_CAMPO in init,
+// rimette `esci` a false a ogni battuta e mostra l'avviso quando `esci` è vero. Esc sta fra le regole perché senza lo
+// prende Herdr, che chiude al primo colpo (compito.js).
+const CONTESTO_CAMPO = "DialogoCampo";
+export const TASTI_CAMPO = [{ keystroke: "escape", action: "campo.esc", context: CONTESTO_CAMPO }];
+export function conAvviso(el, d, scritto) {
+  const annulla = (cx) => { if (scritto() && !d.esci) { d.esci = true; cx.notify(); } else d.chiudi(); };
+  return el.key_context(CONTESTO_CAMPO).on_action("campo.esc", (_e, cx) => annulla(cx))
+    .on_mouse_down_out((e, cx) => { if (clicFuori(e)) annulla(cx); });
+}
+export const avvisoEsci = (fine) => `Un altro Esc o un clic fuori chiude senza ${fine}.`;
+
 // Il dialogo del compito nuovo (⌘N, compito.js, #6186): uno solo aperto, come la ricerca.
 let compitoAperto = null;
 // `testo`: il compito già scritto nel campo (comando arturo.compitoscritto-<esadecimale>).

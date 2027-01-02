@@ -1276,7 +1276,8 @@ HZ740 i rilievi di Astra sulla lista della sessione (#8067, 31/12/2026, col pann
 HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero): sulla riga, nel piede, o in un avviso se la
       lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
 HZ742 Esc e il clic fuori, con qualcosa da perdere, avvisano, e solo il secondo chiude (#8085 e #8089, 1/1/2027, con Su cosa
-      lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri): senza la regola del dialogo e senza `modal` li
+      lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri; dal 2/1, #8101, anche Aggiungi un todo, il nome o il
+      progetto di una sessione e il nome di un reparto): senza la regola del dialogo e senza `modal` li
       prende Herdr, che chiude al primo colpo. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
 HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.js e linee.js veri): una riga per ogni progetto del
       file dei dati, divisi per ritmo; senza dati.py niente interruttore; filtro anche sui sottoprogetti; una tappa toglie le scadenze.
@@ -24293,7 +24294,7 @@ export function trovaId(e, id) {
   return null;
 }
 export const InputState = { new: (o) => {
-  const i = { v: o?.value ?? "", h: {}, value: () => i.v, set_value: (v) => { i.v = v; }, focus() {}, on: (n, f) => { i.h[n] = f; } };
+  const i = { v: o?.value ?? "", h: {}, value: () => i.v, set_value: (v) => { i.v = v; }, set_selected_range() {}, focus() {}, on: (n, f) => { i.h[n] = f; } };
   return i;
 } };
 // Il campo su più righe: il cursore è una posizione sola, set_auto_grow resta scritto.
@@ -33883,15 +33884,24 @@ const { NuovoProgetto } = await import("./nuovoui.js");
 const { apriCompito, apriSceltaMacchina, SceltaMacchina } = await import("./comuni.js");
 const { apriNuovoProgetto } = await import("./nuovoui.js");
 const { apriRinomina } = await import("./rinominaui.js");
+const { apriNuovo, Nuovo } = await import("./menu.js");
+const { apriCambio, Cambio } = await import("./cambio.js");
+const { apriNomeReparto, NomeReparto } = await import("./repartomenu.js");
 const tre = {
   compito: ["compito", () => apriCompito(), () => new Compito(), (d) => d.input, "Pota il melo"],
   progetto: ["nuovo-progetto", () => apriNuovoProgetto(), () => new NuovoProgetto(), (d) => d.nome, "Melo"],
   rinomina: ["rinomina-progetto", () => apriRinomina("orto", "Orto"), () => new RinominaProgetto(), (d) => d.nome, "Orto grande"],
+  // quelli con un campo solo (#8101): in fondo le proprietà con cui li apre Volta
+  todo: ["nuovo", () => apriNuovo("orto", "Orto"), () => new Nuovo(), (d) => d.input, "Potare il melo", { progetto: "orto" }],
+  sessione: ["cambio", () => apriCambio(sessione, "nome"), () => new Cambio(), (d) => d.input, "Giro dei vasi", { sessione, cosa: "nome" }],
+  sposta: ["cambio", () => apriCambio(sessione, "progetto", ["melo"]), () => new Cambio(), (d) => d.input, "melo alto", { sessione, cosa: "progetto", noti: ["melo"] }],
+  reparto: ["nome-reparto", () => apriNomeReparto({ id: "campo", titolo: "Campo" }), () => new NomeReparto(), (d) => d.input, "Campo alto", { id: "campo", titolo: "Campo" }],
+  repartonuovo: ["nome-reparto", () => apriNomeReparto(), () => new NomeReparto(), (d) => d.input, "Officina", { id: null, titolo: "" }],
 };
 const scritto = async (k, testo = tre[k][4]) => {
-  const [, apri, crea, campo] = tre[k];
+  const [, apri, crea, campo, , con] = tre[k];
   modale = null; apri();
-  chiusi = 0; fermati = 0; G.f.props = () => ({ overlay: 1, chiave: "orto", titolo: "Orto" });
+  chiusi = 0; fermati = 0; G.f.props = () => ({ overlay: 1, ...(con ?? { chiave: "orto", titolo: "Orto" }) });
   const d = nasce(crea()); await passa(400);
   if (testo) { campo(d).v = testo; campo(d).h.change({}, cx); }
   return d;
@@ -33904,7 +33914,10 @@ for (const k of Object.keys(tre)) {
   d = await scritto(k);
   const pieno = [dice(d, id), fuori(d, { button: "right" }, id), dice(d, id), fuori(d, {}, id), dice(d, id), fuori(d, { click_count: 2 }, id), fuori(d, {}, id), fermati];
   d = await scritto(k);
-  out[`fuori-${k}`] = [vuoto, pieno, [esc(d, id), fuori(d, {}, id)]];
+  const misto = [esc(d, id), fuori(d, {}, id)];
+  d = await scritto(k);
+  const prima = esc(d, id); tre[k][3](d).h.change({}, cx);   // una battuta ricomincia il conto
+  out[`fuori-${k}`] = [vuoto, pieno, misto, [prima, dice(d, id), esc(d, id)]];
 }
 // "Nasce su" sta sopra Nuova richiesta: un clic lì non è un clic fuori. Chiuso il selettore torna a contare; se apre il dialogo
 // che aggiunge una macchina, conta di nuovo quando si tocca Nuova richiesta
@@ -33950,10 +33963,12 @@ def hz742(repo: Path, casa: Path) -> str | None:
         "nuovo": ([0, "Un altro Esc o un clic fuori chiude senza rinominare.", 1], "con un nome nuovo il primo Esc chiude Rinomina, o non avvisa"),
         "sopra": ([[0, None, 0, True]] + [[0, None, 0, False, 0, True]] * 2 + [[0, None, 0, False, 1, False]], "un clic sul selettore della macchina, sopra Nuova richiesta, vale un clic fuori, o dopo non vale più"),
     }
-    for k, nome, fine in (("compito", "Nuova richiesta", "far partire la richiesta"), ("progetto", "Nuovo progetto", "creare il progetto"), ("rinomina", "Rinomina progetto", "rinominare")):
+    for k, nome, fine in (("compito", "Nuova richiesta", "far partire la richiesta"), ("progetto", "Nuovo progetto", "creare il progetto"), ("rinomina", "Rinomina progetto", "rinominare"),
+                          ("todo", "Aggiungi un todo", "aggiungere il todo"), ("sessione", "Rinomina la sessione", "rinominare"), ("sposta", "Sposta in un progetto", "spostare"),
+                          ("reparto", "Rinomina reparto", "rinominare"), ("repartonuovo", "Nuovo reparto", "creare il reparto")):
         dice = f"Un altro Esc o un clic fuori chiude senza {fine}."
-        attesi[f"fuori-{k}"] = ([[0, 1], [None, 0, None, 0, dice, 0, 1, 0], [0, 1]],
-                                f"{nome}: un clic fuori butta via il testo scritto, non avvisa, conta un doppio clic o il tasto destro, o a campo vuoto non chiude")
+        attesi[f"fuori-{k}"] = ([[0, 1], [None, 0, None, 0, dice, 0, 1, 0], [0, 1], [0, None, 0]],
+                                f"{nome}: Esc o un clic fuori butta via il testo scritto, non avvisa, conta un doppio clic o il tasto destro, o a campo vuoto non chiude")
     return "; ".join(f"{testo}: {d[k]}" for k, (atteso, testo) in attesi.items() if d[k] != atteso) or None
 
 
@@ -34470,7 +34485,7 @@ VELENI = [
     ("HZ735", "shared/volta/mods/arturo/todo.js", 'Date.now() - n.quando < NUOVO_MS', 'n.quando'),
     ("HZ735", "shared/volta/mods/arturo/todo.js", '.filter((g) => g.tipo !== "fermo")', ''),
     ("HZ728", "shared/volta/mods/arturo/menu.js", "if (r.codice === GEMELLO && gemello)", "if (false)"),
-    ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; cx.notify(); }", "cx.notify()"),
+    ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; this.esci = false; cx.notify(); }", "{ this.esci = false; cx.notify(); }"),
     ("HZ728", "shared/volta/mods/arturo/azioni.js", '/simile[^"]*"(.+)"/i.exec(errore) ?? ', ""),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", " && !v.cambiato ? ` (todo", " ? ` (todo"),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", "ora - r.quando < PARTITA_VALE", "true"),
@@ -34798,6 +34813,18 @@ VELENI = [
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'return v_flex().id("checklist").on_mouse_down_out((e, cx) => this.fuori(e, cx))', 'return v_flex().id("checklist")'),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', '    cx.bind_keys(TASTI);\n', ''),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'if (cambiato && !this.esci && !this.corso)', 'if (false)'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'el.key_context(CONTESTO_CAMPO).on_action', 'el.on_action'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'if (scritto() && !d.esci)', 'if (false)'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '{ if (clicFuori(e)) annulla(cx); });', '{ annulla(cx); });'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', 'kind: "dialog", width: 520, modal: true });', 'kind: "dialog", width: 520 });'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', 'this.gemello = null; this.esci = false; cx.notify();', 'this.gemello = null; cx.notify();'),
+    ('HZ742', 'shared/volta/mods/arturo/cambio.js', 'width: 480, modal: true });', 'width: 480 });'),
+    ('HZ742', 'shared/volta/mods/arturo/cambio.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/cambio.js', 'this.scritto = true; this.esci = false;', 'this.scritto = true;'),
+    ('HZ742', 'shared/volta/mods/arturo/repartomenu.js', 'width: 440, modal: true });', 'width: 440 });'),
+    ('HZ742', 'shared/volta/mods/arturo/repartomenu.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/repartomenu.js', '{ this.esci = false; cx.notify(); });', 'cx.notify());'),
     ('HZ743', 'shared/volta/mods/arturo/sessioni.js', ' && !COMUNI.has(w)', ''),
     ('HZ743', 'shared/volta/mods/arturo/sessioni.js', '(w.length <= 2 && !COMUNI.has(w) ? w.toUpperCase() : w)', 'w'),
     ('HZ743', 'shared/volta/mods/arturo/dati.js', 'return daSlug(s) || "Senza nome";', 'return s || "Senza nome";'),
@@ -36970,7 +36997,7 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/cambio.js", '    run(comandoCambio(this.s, this.cosa, valore));\n    this.chiudi();', '    this.chiudi();\n    run(comandoCambio(this.s, this.cosa, valore));'),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", '    if (this.cosa === "progetto" && !valore) return;\n', ''),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", '    this.input.on("submit", () => this.conferma());\n', ''),
-    ("HZ59", "shared/volta/mods/arturo/cambio.js", 'kind: "dialog", width: 480 });', 'kind: "popup", width: 480 });'),
+    ("HZ59", "shared/volta/mods/arturo/cambio.js", 'kind: "dialog", width: 480, modal: true });', 'kind: "popup", width: 480, modal: true });'),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", 'const valore = this.cosa === "nome" ? titolo(this.s) : String(this.s.progetto ?? "");', 'const valore = "";'),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", 'progetto: { titolo: "Sposta in un progetto",', 'progetto: { titolo: "Cambia progetto",'),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", "    const k = progettoNuovo(chiaveProgetto(p));\n", "    const k = progettoNuovo(p);\n"),
