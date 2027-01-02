@@ -7,7 +7,7 @@ import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { closeOverlay, openOverlay, props, run, shared, theme } from "herdr";
 import { elencoReparti, omonimo, titoloPulito } from "./reparti.js";
 import { codifica, decodifica } from "./sessioni.js";
-import { pericolo, tastiMenu } from "./comuni.js";
+import { TASTI_CAMPO, avvisoEsci, conAvviso, pericolo, tastiMenu } from "./comuni.js";
 import { PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 // "arturo.reparto-nuovo-<titolo>", "arturo.reparto-rinomina-<id>[-<titolo>]" (senza titolo torna il nome di serie) e
@@ -27,7 +27,7 @@ export function leggiComandoReparto(c) {
 
 // `r`: il reparto da rinominare ({ id, titolo }); senza, il dialogo ne crea uno.
 export function apriNomeReparto(r = null) {
-  openOverlay({ mod: "arturo", props: { parte: "nomereparto", id: r?.id ?? null, titolo: r?.titolo ?? "" }, kind: "dialog", width: 440 });
+  openOverlay({ mod: "arturo", props: { parte: "nomereparto", id: r?.id ?? null, titolo: r?.titolo ?? "" }, kind: "dialog", width: 440, modal: true });
 }
 
 export function apriMenuReparto(r) {
@@ -79,11 +79,13 @@ export class NomeReparto {
     this.serie = this.elenco.find((r) => r.id === this.id)?.serie ?? "";   // il nome che torna lasciando vuoto
     this.input = InputState.new({ value: this.titolo, placeholder: this.serie || "Il nome del reparto" });
     if (this.titolo) this.input.set_selected_range?.({ start: 0, end: this.titolo.length });
-    this.input.on("change", (_e, cx) => cx.notify());
+    this.esci = false;   // l'avviso di Esc e del clic fuori (conAvviso)
+    this.input.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
     this.input.on("submit", () => this.conferma());
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.handle = cx.focus_handle();
+    cx.bind_keys(TASTI_CAMPO);
   }
 
   chiudi() { closeOverlay(props().overlay); }
@@ -105,12 +107,12 @@ export class NomeReparto {
     const gia = this.gia(), pronto = this.pronto();
     const nota = !this.id ? "Nasce vuoto: i progetti ce li trascini tu. Le cartelle sul disco non cambiano."
       : this.serie && this.serie !== this.titolo ? `Cambia solo il nome che vedi. Lascia vuoto per tornare a ${this.serie}.` : "Cambia solo il nome che vedi.";
-    return v_flex().id("nome-reparto").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); this.chiudi(); } })
+    return conAvviso(v_flex().id("nome-reparto"), this, () => this.input.value().trim() !== this.titolo).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .child(div().truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(this.id ? `Rinomina ${this.titolo}` : "Nuovo reparto"))
       .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
       .child(div().id("nr-avviso").whitespace_normal().text_size(TESTO.etichetta).text_color(gia ? t.blocked : t.dim).child(gia ? `C'è già un reparto ${gia.titolo}: scegli un altro nome.` : nota))
+      .when(this.esci, (el) => el.child(div().id("nr-esci").whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(avvisoEsci(this.id ? "rinominare" : "creare il reparto"))))
       .child(h_flex().gap(SPAZIO.m + 2).items_center()
         .child(div().id("nr-fai").px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo).font_semibold()
           .bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)
