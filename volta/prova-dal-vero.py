@@ -3786,7 +3786,8 @@ VELENI = (
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
     ("s22", "repartomenu.js", "    cx.bind_keys(TASTI_CAMPO);\n", "", "il primo Esc chiude nome-reparto"),
     ("s23", "menu.js", "width: 520, modal: true });", "width: 520 });", "un clic fuori chiude nuovo"),
-    ("s23", "cambio.js", "    cx.bind_keys(TASTI_CAMPO);\n", "", "il primo Esc chiude cambio"),
+    # i tasti legati da Aggiungi un todo valgono per tutta la finestra: toglierli dal solo cambio.js qui non si vede (HZ742 sì)
+    ("s23", "cambio.js", "width: 480, modal: true });", "width: 480 });", "un clic fuori chiude cambio"),
     ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
     ("s22", "repartomenu.js", '    if (nome !== this.titolo) run(comandoReparto(this.id ? "rinomina" : "nuovo", this.id, nome));\n', "", "a schermo: reph-mio-officina"),
     ("s22", "repartiui.js", '    setShared("arturo.volta.vista", nuova);\n', "", "sparire: reph-attrezzi"),
