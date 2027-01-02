@@ -10,7 +10,7 @@ export const GRADI = [Infinity, 60, 30, 14, 7];
 // Il corpo dei nomi e quello dei reparti: le larghezze della posa valgono per questi.
 export const CORPO = 12.5, CORPO_REPARTO = 15;
 export const DETTAGLIO = 196, DETTAGLIO_STRETTO = 250, LARGO_TRE = 820;
-const AVVICINA = 1.8, BORDO = 40, NOME_MAX = 200, REPARTO_MIN = 200, CEDE_OGNI = 4, POSTO = 2.3;
+const AVVICINA = 1.8, BORDO = 40, NOME_MAX = 200, REPARTO_MIN = 200, CEDE_OGNI = 4, POSTO = 2.3, FILA_MIN = 64, PARTENZE = 4, GIRI_ALTEZZA = 16;
 
 // Larghezza dei caratteri in centesimi del corpo, Atkinson Hyperlegible Next SemiBold: il kit dei mod non misura un testo.
 // Archivo, il carattere dei reparti, è più largo di un ottavo. Un carattere che manca vale quanto i più larghi comuni.
@@ -58,12 +58,63 @@ export function nodiDi(centro) {
 
 const ALTRI = "Altri";
 const gruppo = (p) => p.gruppo ?? ALTRI;
-// Le file di reparti con almeno un progetto. Un reparto che il file non nomina va in fondo.
-export function repartiDi(centro) {
-  const vivi = new Set((centro?.progetti ?? []).map(gruppo)), file = (centro?.reparti ?? []).map((f) => f.filter((r) => vivi.has(r))).filter((f) => f.length);
-  const detti = new Set(file.flat()), altri = [...vivi].filter((r) => !detti.has(r)).sort();
-  for (let i = 0; i < altri.length; i += 3) file.push(altri.slice(i, i + 3));
-  return file;
+// Le file di gruppi con almeno un nodo. Un gruppo che le file non nominano va in fondo.
+function fileVive(file, gruppi) {
+  const vivi = new Set(gruppi), out = file.map((f) => f.filter((r) => vivi.has(r))).filter((f) => f.length);
+  const detti = new Set(out.flat()), altri = [...vivi].filter((r) => !detti.has(r)).sort();
+  for (let i = 0; i < altri.length; i += 3) out.push(altri.slice(i, i + 3));
+  return out;
+}
+export const repartiDi = (centro) => fileVive(centro?.reparti ?? [], (centro?.progetti ?? []).map(gruppo));
+
+// I filtri della mappa (#8102). Un tema è una proprietà di ogni nodo, anche di un sottoprogetto; dati.py senza temi non ne ha.
+const SENZA_TEMA = "Senza tema", SEMPRE = "Sempre aperti", PASSI = ["Questa settimana", "Nell'ultimo mese", "Fermi da un mese", "Fermi da due mesi"];
+const temaDi = (z) => z.p.tema ?? SENZA_TEMA;
+const fermoDa = (z, oggi) => (z.quando ? giorniFa(z.quando, oggi) : Infinity);
+export const temiDi = (centro) => (centro?.temi ?? []).flat();
+
+// Come si divide la mappa: nome, gruppo di un nodo (`su` è il suo progetto) e file dei gruppi.
+const DIVISIONI = {
+  tema: { nome: "Tema", di: temaDi, file: (c) => c.temi },
+  tipo: { nome: "Tipo", di: (z) => z.gruppo, file: (c) => c.reparti },
+  tappa: { nome: "Tappa", di: (_z, su, c) => (su.p.avanza ? c.tappe[su.p.avanza.t - 1]?.[0] ?? su.p.avanza.tappa : SEMPRE), file: (c) => { const l = [...c.tappe.map((x) => x[0]), SEMPRE]; return [l.slice(0, 3), l.slice(3)]; } },
+  passo: { nome: "Ultimo passo", di: (z, _su, c) => PASSI[[7, 30, 60, Infinity].findIndex((g) => fermoDa(z, c.oggi) <= g)], file: () => [PASSI.slice(0, 2), PASSI.slice(2)] },
+};
+export const MOSTRA = {
+  tutti: { nome: "Tutti", si: () => true },
+  te: { nome: "Tocca a te", si: (z) => z.tuo },
+  mossi: { nome: "Mossi in settimana", si: (z, oggi) => fermoDa(z, oggi) <= 7 },
+  fermi: { nome: "Fermi da un mese", si: (z, oggi) => fermoDa(z, oggi) > FERMO_MESE },
+  fine: { nome: "Con una fine", si: (z) => Boolean(z.p.avanza) },
+};
+
+// Una scelta salvata che i dati non hanno più torna a quella di partenza.
+export function filtriValidi(centro, { div, mostra, temi } = {}) {
+  const ci = temiDi(centro);
+  return { div: div in DIVISIONI && (div !== "tema" || ci.length) ? div : ci.length ? "tema" : "tipo", mostra: mostra in MOSTRA ? mostra : "tutti", temi: (Array.isArray(temi) ? temi : []).filter((t) => ci.includes(t)) };
+}
+
+// La mappa coi filtri: { nodi, file }, copie dei nodi di `tutti` coi gruppi della divisione. Un sottoprogetto lontano dal suo progetto,
+// in un altro gruppo o col progetto filtrato via, si lega al centro del gruppo. I nodi di partenza restano com'erano.
+export function vista(centro, tutti, filtri) {
+  const { div, mostra, temi } = filtriValidi(centro, filtri), { di, file } = DIVISIONI[div], per = new Map(tutti.map((z) => [z.k, z]));
+  const nodi = tutti.filter((z) => MOSTRA[mostra].si(z, centro.oggi) && (!temi.length || temi.includes(temaDi(z)))).map((z) => ({ ...z, gruppo: di(z, per.get(z.padre) ?? z, centro), figli: [] }));
+  const qui = new Map(nodi.map((z) => [z.k, z]));
+  for (const z of nodi) {
+    const padre = qui.get(z.padre);
+    if (padre?.gruppo === z.gruppo) padre.figli.push(z.k); else z.padre = null;
+  }
+  return { nodi, file: fileVive(file(centro), nodi.map((z) => z.gruppo)) };
+}
+
+// I comandi coi loro conti: quanti nodi darebbe ogni voce, tenendo ferma l'altra scelta. `accesa`: la voce scelta.
+export function comandi(centro, tutti, filtri) {
+  const f = filtriValidi(centro, filtri), conta = (mostra, t) => tutti.filter((z) => MOSTRA[mostra].si(z, centro.oggi) && (!t.length || t.includes(temaDi(z)))).length;
+  return { ...f, filtrata: f.mostra !== "tutti" || f.temi.length > 0,
+    dividi: Object.entries(DIVISIONI).filter(([k]) => k !== "tema" || temiDi(centro).length).map(([k, x]) => ({ k, nome: x.nome, accesa: k === f.div })),
+    mostrare: Object.entries(MOSTRA).map(([k, x]) => ({ k, nome: x.nome, accesa: k === f.mostra, quanti: conta(k, f.temi) })),
+    temi: temiDi(centro).map((t) => ({ k: t, nome: t, accesa: f.temi.includes(t), quanti: conta(f.mostra, [t]) })),
+    scelti: f.temi };
 }
 
 // Le file per una mappa larga W: intere da 900 punti, due reparti per fila da 620, uno sotto.
@@ -84,29 +135,47 @@ export const firma = (nodi, W, H) => `${W}x${H}|${nodi.map((z) => `${z.k}=${z.no
 export function* posa(nodi, reparti, W, H) {
   // si parte già dall'altezza che di solito basta: su una finestra stretta risparmia i giri a vuoto
   const terra = somma(nodi.map((z) => (2 * raggioPosa(z) + Math.min(NOME_MAX, larghezza(z.nome)) + 56) * Math.max(21, 2 * raggioPosa(z) + 4)));
+  const file = fileDi(reparti, W);
   let m = null;
-  for (let giro = 0, alta = Math.max(H, Math.round((POSTO * terra) / W)); giro < 16; giro++, alta = Math.round(alta * 1.08)) {
-    m = yield* stendi(nodi, fileDi(reparti, W), W, alta);
+  for (let giro = 0, alta = Math.max(H, Math.round((POSTO * terra) / W), FILA_MIN * file.length); giro < GIRI_ALTEZZA; giro++, alta = Math.round(alta * 1.08)) {
+    m = yield* stendi(nodi, file, W, alta, giro === GIRI_ALTEZZA - 1);
     if (!m.urti) break;
   }
   return m;
 }
 
-function* stendi(nodi, file, W, H) {
+// Quanto è alta ogni fila: in proporzione al suo peso, ma mai meno di FILA_MIN. Coi filtri un gruppo può avere un nodo solo, e in
+// una fila più bassa di lui finirebbe sopra quella accanto.
+function altezze(pesi, H) {
+  const basse = new Set();
+  for (;;) {
+    const resto = H - FILA_MIN * basse.size, t = somma(pesi.filter((_p, i) => !basse.has(i))), nuove = pesi.flatMap((p, i) => (!basse.has(i) && (resto * p) / t < FILA_MIN ? [i] : []));
+    if (!nuove.length || nuove.length + basse.size === pesi.length) return pesi.map((p, i) => (basse.has(i) ? FILA_MIN : (resto * p) / t));
+    for (const i of nuove) basse.add(i);
+  }
+}
+
+// Al primo gruppo che non ci sta si ferma, e si prova con una mappa più alta; `fine`: l'ultima prova, che va fino in fondo.
+function* stendi(nodi, file, W, H, fine) {
   const peso = (g) => somma(nodi.filter((z) => z.gruppo === g).map((z) => 4 + Math.min(NOME_MAX, larghezza(z.nome)) / 20 + raggioPosa(z) / 5)) || 1;
-  const totale = somma(file.flat().map(peso)), hub = [], posti = new Map();
+  const alte = altezze(file.map((f) => somma(f.map(peso))), H), hub = [], posti = new Map();
   let y = 0, urti = 0;
-  for (const fila of file) {
-    const t = somma(fila.map(peso)), h = (H * t) / totale, libero = W - REPARTO_MIN * fila.length;
+  for (const [i, fila] of file.entries()) {
+    const t = somma(fila.map(peso)), h = alte[i], libero = W - REPARTO_MIN * fila.length;
     let x = 0;
     for (const g of fila) {
       const w = libero > 0 ? REPARTO_MIN + (libero * peso(g)) / t : W / fila.length;
-      const r = reparto(nodi.filter((z) => z.gruppo === g), g, [x + 6, y + 4, x + w - 6, y + h - 4]);
-      let passo = r.next();
-      while (!passo.done) { yield; passo = r.next(); }
+      // un gruppo che non ci sta riprova da altre partenze, prima che la mappa si allunghi
+      let passo = null;
+      for (let da = 0; da < PARTENZE && (!passo || passo.value.urti); da++) {
+        const r = reparto(nodi.filter((z) => z.gruppo === g), g, [x + 6, y + 4, x + w - 6, y + h - 4], da);
+        passo = r.next();
+        while (!passo.done) { yield; passo = r.next(); }
+      }
+      urti += passo.value.urti;
+      if (urti && !fine) return { urti };
       hub.push({ nome: g, x: passo.value.centro.x, y: passo.value.centro.y, w: larghezzaReparto(g) });
       for (const n of passo.value.nodi) posti.set(n.k, { x: n.x, y: n.y, a: n.a, b: n.b, h: n.h, testo: n.testo });
-      urti += passo.value.urti;
       x += w;
       yield;
     }
@@ -116,7 +185,7 @@ function* stendi(nodi, file, W, H) {
 }
 
 // Un reparto dentro il suo riquadro: i progetti legati al centro, i sottoprogetti al loro progetto, tutti si respingono.
-function* reparto(nodi, nome, [x0, y0, x1, y1]) {
+function* reparto(nodi, nome, [x0, y0, x1, y1], da) {
   const largo = x1 - x0, meta = larghezzaReparto(nome) / 2 + 6, centro = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, a: meta, b: meta, h: 12, fisso: true };
   const N = [centro], di = {};
   const metti = (z, pa, x, y, fratelli) => {
@@ -124,7 +193,7 @@ function* reparto(nodi, nome, [x0, y0, x1, y1]) {
     N.push(di[z.k] = { k: z.k, testo, pa, x, y, r, fratelli, sotto: Boolean(z.padre), a: r + 4, b: r + 10 + larghezza(testo) + 6 + larghezza("999 g") + 4, h: Math.max(r + 2, 10.5) });
   };
   const padri = nodi.filter((z) => !z.padre);
-  padri.forEach((z, i) => { const a = i * 2.39996, r = 40 + 22 * Math.sqrt(i); metti(z, centro, centro.x + r * Math.cos(a) * 1.5, centro.y + r * Math.sin(a), 0);
+  padri.forEach((z, i) => { const a = i * 2.39996 + da * 0.9, r = 40 + 22 * Math.sqrt(i); metti(z, centro, centro.x + r * Math.cos(a) * 1.5, centro.y + r * Math.sin(a), 0);
     nodi.filter((f) => f.padre === z.k).forEach((f, j, l) => { const b = (j / l.length) * 2 * Math.PI + a, m = di[z.k]; metti(f, m, m.x + 70 * Math.cos(b), m.y + 60 * Math.sin(b), l.length); }); });
   // due riquadri che si toccano si allontanano per la via più corta, e nessuno esce dal reparto; torna quante coppie si toccavano.
   // `via`: "giu" solo in alto e in basso, per chi di lato è già contro il bordo e tornerebbe sempre addosso all'altro;
@@ -133,8 +202,9 @@ function* reparto(nodi, nome, [x0, y0, x1, y1]) {
     let n = 0;
     for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
       const p = N[i], q = N[j], ox = Math.min(p.x + p.b, q.x + q.b) - Math.max(p.x - p.a, q.x - q.a) + 6, oy = p.h + q.h + 2 - Math.abs(p.y - q.y);
-      if (ox <= 0 || oy <= 0) continue;
-      if (ox > 1 && oy > 1) n++;
+      // chi si tocca appena resta dov'è: spostato di lato per mezzo punto finirebbe addosso a un altro, senza entrare nel conto
+      if (ox <= 1 || oy <= 1) continue;
+      n++;
       const mi = p.fisso ? 0 : 0.5, mj = p.fisso ? 1 : 0.5;
       if (via === "giu" || (via !== "lato" && oy < ox * 0.8) || p.b + p.a + q.b + q.a + 6 > largo) { const s = (p.y < q.y || p.y === q.y ? -1 : 1) * oy; p.y += s * mi; q.y -= s * mj; }
       else { const s = (p.x + (p.b - p.a) / 2 < q.x + (q.b - q.a) / 2 ? -1 : 1) * ox; p.x += s * mi; q.x -= s * mj; }
@@ -224,6 +294,13 @@ export function conferme(centro) {
 const minuscola = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 const punto = (s) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 const voci = (l) => l.map((x) => ({ testo: x[1], quando: x[3] ?? null }));
+
+// Quante righe di pastiglie fanno quei nomi in `largo` punti: la riga dei temi nel dettaglio decide quanto è alto.
+export function righeDi(nomi, largo) {
+  let righe = 1, x = 0;
+  for (const nome of nomi) { const w = larghezza(nome) + 22; if (x && x + w > largo) { righe++; x = 0; } x += w; }
+  return righe;
+}
 
 // Il dettaglio sotto la mappa: nome, una riga, e due blocchi [{ titolo, righe: [{ testo, tinta }] }]. Con `tappa` i cinque pulsanti.
 export function dettaglio(centro, z) {
