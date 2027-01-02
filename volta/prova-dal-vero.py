@@ -1447,6 +1447,7 @@ def scenario_direttore(b: Banco) -> None:
     semina_permesso(b.c)
     riga = "coda-rt-qui:%s" % PERMESSO_ID
     b.sgombra()
+    comando(b.c, ["do", "arturo.casa-chiudi"])   # S4 finisce sulla schermata Progetti, che nasconde il pannello (#8103)
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "arturo.coda"])
     if rc != 0:
@@ -2094,7 +2095,9 @@ def scenario_scheda(b: Banco) -> None:
                                          "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (SCHEDA_ID, ricevuto)]}}) + "\n")
     # Il pannello è già nascosto quando la finestra si apre: la sua parte non nasce, e la scheda nuova la fa comparire
     # la barra (chiamaScheda). Cambiare layout e tornare dà lo stesso stato senza riaprire la finestra; una parte
-    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda.
+    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda. S8 finisce sulla schermata
+    # Progetti, che nasconde il pannello (#8103): si parte dal terminale.
+    comando(b.c, ["do", "arturo.casa-chiudi"])
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     if rc != 0:
@@ -2368,6 +2371,11 @@ def scenario_lavoraci(b: Banco) -> None:
     b.scatto("appena-nata")
     b.tasto("cmd-t")
     b.c_e("casa-tessere")
+    # Progetti nasconde il pannello: chi lo riapre a mano lo trova com'era, e Progetti non lo richiude (#8103)
+    b.non_c_e("partenza-lavoraci")
+    b.clic("dafare")
+    b.c_e("partenza-lavoraci", "casa-tessere")
+    time.sleep(1.5)
     b.clic("partenza-lavoraci")
     b.aspetta(lambda: b.arturo("todo", "inizia"), "il todo in corso")
     b.aspetta(lambda: len(b.nascite()) > prima + 1 or "Lavoriamo sul todo" in schermo(b.c, ident), "il todo nella scheda appena nata", 30)
@@ -3444,7 +3452,7 @@ def semina_centro(c: dict) -> dict:
     for nome, titolo, progetto, *altro in (("rete", "Comprare la rete", CENTRO, "--chi", "io", "--quando", "più avanti"),
                                            ("meli", "Potare i meli", "orto-gufi", "--scadenza", "2026-12-20"),
                                            ("concime", "Concimare", CENTRO, "--chi", "decidi", "--scadenza", "2027-01-20")):
-        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json")
+        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json", "--forza")   # S28 li semina dopo S27
         if rc != 0:
             raise Errore("il todo %s non si aggiunge: %s" % (titolo, (err or out)[-200:]))
         numeri[nome] = json.loads(out)["id"]
@@ -3636,7 +3644,7 @@ def scenario_rami(b: Banco) -> None:
 
 # I reparti della mappa inventata di S28, con quanti progetti ha ciascuno: 51 con i due di semina_centro, e 27 sottoprogetti.
 MAPPA = (("Campi", 17), ("Mare", 3), ("Officina", 11), ("Vita e progetti personali", 6), ("Strumenti", 12))
-TEMI = ("Orti e frutta", "Barche e mare", "Scritti e archivi", "Feste, suoni e luci", "Macchine e attrezzi", "Muri e recinti", "Gare, conti e carte", "Casa e famiglia")
+TEMI_MAPPA = ("Orti e frutta", "Barche e mare", "Scritti e archivi", "Feste, suoni e luci", "Macchine e attrezzi", "Muri e recinti", "Gare, conti e carte", "Casa e famiglia")
 PAROLE = ("Festa dei lampioni", "Vasi", "Mercato di Montefosco", "La siepe bassa", "Semina", "Casa in collina", "Archivio delle stelle", "Molo", "Il muro al vento", "Orologi")
 
 
@@ -3649,18 +3657,18 @@ def semina_mappa(b: Banco) -> None:
     giorno = lambda n: (datetime.date(2027, 1, 1) - datetime.timedelta(days=n)).isoformat()
     tappa = lambda t, chi, fa, **piu: {"t": t, "tappa": "", "traguardo": "i meli danno i primi frutti e il recinto regge l'inverno", "manca": "Comprare la rete e chiudere il lato nord", "passo": [giorno(fa), "piantata la prima fila"],
                                        "chi": chi, "fine": "2027-05-31", "ipotesi": True, "quando": None, "nota": None, "confermata": False, **piu}
-    d["progetti"][0].update(gruppo="Campi", tema=TEMI[0], avanza=tappa(2, "tu", 54))
-    d["progetti"][0]["sotto"][0]["tema"] = TEMI[0]
-    d["progetti"][1].update(gruppo="Mare", tema=TEMI[1], avanza=tappa(4, "claude", 3, confermata=True))
+    d["progetti"][0].update(gruppo="Campi", tema=TEMI_MAPPA[0], avanza=tappa(2, "tu", 54))
+    d["progetti"][0]["sotto"][0]["tema"] = TEMI_MAPPA[0]
+    d["progetti"][1].update(gruppo="Mare", tema=TEMI_MAPPA[1], avanza=tappa(4, "claude", 3, confermata=True))
     for i, (gruppo, quanti) in enumerate(MAPPA):
         for j in range(quanti):
             k = "%s-%d" % (gruppo.split()[0].lower(), j)
             figli = 13 if (i, j) == (3, 0) else 2 if i == 4 and j < 6 else 1 if i == 0 and j == 0 else 0
             sotto = [{"slug": "%s-%d" % (k, n), "nome": "%s %d" % (PAROLE[(j + n * 3) % 10], n + 1), "aperti": n, "tuoi": 0, "scaduti": int(n == 5), "chiusi": sett(n * 3, n), "nati": sett(),
-                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1), "tema": TEMI[(i * 2 + j + n // 4) % 8]} for n in range(figli)]
+                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1), "tema": TEMI_MAPPA[(i * 2 + j + n // 4) % 8]} for n in range(figli)]
             d["progetti"].append({**d["progetti"][1], "k": k, "slug": k, "rinomina": None, "nome": "%s %d" % (PAROLE[(i * 3 + j) % 10], j + 1), "riga": "si va avanti", "chiusi": sett((j * 41) % 120, j * 7), "tappe": [], "risultato": None,
-                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "tema": TEMI[(i * 2 + j) % 8], "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
-    d.update(temi=[list(TEMI[:4]), list(TEMI[4:])], reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
+                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "tema": TEMI_MAPPA[(i * 2 + j) % 8], "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
+    d.update(temi=[list(TEMI_MAPPA[:4]), list(TEMI_MAPPA[4:])], reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
              nomi_tappe=[["Idea", "si sa che cosa fare"], ["Accordo", "tutti hanno detto sì"], ["Lavoro", "gli alberi sono piantati"], ["Uscita", "la gente entra"], ["Chiusura", "non resta niente da fare"]])
     if (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])) != (51, 27):
         raise Errore("S28: la mappa inventata ha %d progetti e %d sottoprogetti" % (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])))
@@ -3722,7 +3730,7 @@ def scenario_nodi(b: Banco) -> None:
     b.clic("no-porto-ombra")
     b.c_e("nodi-dettaglio", "nodi-tema", "nodi-s-2")
     b.clic("nodi-s-2")
-    b.aspetta(lambda: json.loads(file.read_text(encoding="utf-8"))["progetti"][1]["tema"] == TEMI[2], "il tema scritto nei dati")
+    b.aspetta(lambda: json.loads(file.read_text(encoding="utf-8"))["progetti"][1]["tema"] == TEMI_MAPPA[2], "il tema scritto nei dati")
     b.c_e("nodi-dettaglio")
     b.scatto("tema-corretto")
     b.clic("nodi-intera")
