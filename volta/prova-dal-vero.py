@@ -3800,7 +3800,7 @@ VELENI = (
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s28", "nodi-logica.js", "+ larghezza(testo) + 6", "+ larghezza(testo) * 0.4 + 6", "S28: nodi sovrapposti"),
-    ("s28", "nodi.js", "    this.linee.casa.input.focus();\n    cx.notify();\n  }\n\n  // Invio", "    cx.notify();\n  }\n\n  // Invio", "a schermo: rami-disegno"),
+    ("s28", "nodi.js", "{ if (k === null) return false; this.intera(); return true; }", "return false;", "a schermo: nodi-mappa"),
     ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
     ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),
     ("s27", "rami.js", "capsula(t, `rm-c-${x.id}`).relative().flex_none()", "capsula(t, `rm-c-${x.id}`).right(0)", "S27: la capsula copre la nota"),
