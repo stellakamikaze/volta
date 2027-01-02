@@ -49,7 +49,8 @@ export function leggiCentro(testo) {
       frase: l.passo === "fermo" ? fermoDa(l.fermo) : maiuscola((p.calcolato ? p.riassunto : p.riga) || todoAperti(p.aperti)),
       sotto: (p.sotto ?? []).map((q) => dentro(p, q, linea(q, p.scad.filter((s) => s[4] === q.slug)))) };
   });
-  return { oggi: d.oggi, letto: d.letto, dal: d.dal, settimane: d.settimane, progetti };
+  // i legami, i nomi delle tappe e le file dei reparti servono alla mappa Nodi (nodi-logica.js)
+  return { oggi: d.oggi, letto: d.letto, dal: d.dal, settimane: d.settimane, progetti, legami: d.legami ?? [], tappe: d.nomi_tappe ?? [], reparti: d.reparti ?? [] };
 }
 
 // Il progetto o il sottoprogetto con quella chiave.
