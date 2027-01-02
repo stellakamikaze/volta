@@ -84,7 +84,7 @@ export const MOSTRA = {
   fine: { nome: "Con una fine", si: (z) => Boolean(z.p.avanza) },
 };
 
-// L'ordine dentro ogni gruppo, dall'alto (Federico, 2/1/2027, #8103: "non si capisce la sequenza"). `dice`: la colonna a destra del nome.
+// L'ordine dentro ogni gruppo, dall'alto (#8103, 2/1/2027: la sequenza della mappa non si capiva). `dice`: la colonna a destra del nome.
 const tappaDi = (z) => z.p.avanza?.t ?? Infinity;
 const recente = (a, b) => (b.quando ?? "").localeCompare(a.quando ?? "") || b.lavoro - a.lavoro || a.nome.localeCompare(b.nome, "it");
 export const ORDINI = {

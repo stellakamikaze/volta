@@ -22,6 +22,7 @@ const CALORE = [0.08, 0.2, 0.38, 0.6, 0.9];
 const SPENTO = 0.28, TESTO_SPENTO = 0.35;
 const LEGENDA_SOPRA = 1100, LEGENDA_INTERA = 760;
 const ARCHIVO = "Arturo Archivo";
+const SENZA_BORDO = "#00000000";   // il bordo di una riga a riposo lascia vedere il tronco: il kit non conosce "transparent"
 // La riga dei temi nel dettaglio: il titolo accanto alle pastiglie, e quanto è alta ogni riga.
 const TEMA_TITOLO = 46, TEMA_RIGA = PULSANTE.fitto + SPAZIO.s;
 
@@ -208,7 +209,7 @@ export class Nodi {
   nodo(t, z, q, { dice, spento, cursore, scelto }) {
     const sinistra = q.liv * RIENTRO, testo = TRONCO + 14, posto = q.w - sinistra - testo - larghezza(dice, TESTO.etichetta) - 2 * SPAZIO.m;
     return h_flex().id(`no-${z.k}`).absolute().left(q.x + sinistra).top(q.y).w(q.w - sinistra).h(RIGA).pl(testo - SPAZIO.s).items_center().rounded(RAGGIO.controllo).cursor_pointer()
-      .border_1().border_color(cursore || scelto ? t.ring : "#00000000").when(!(cursore || scelto), (el) => el.hover((st) => st.border_color(t.muted))).when(spento, (el) => el.opacity(TESTO_SPENTO))
+      .border_1().border_color(cursore || scelto ? t.ring : SENZA_BORDO).when(!(cursore || scelto), (el) => el.hover((st) => st.border_color(t.muted))).when(spento, (el) => el.opacity(TESTO_SPENTO))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.clic(z.k, cx); })
       .on_mouse_down("right", (_e, cx) => { usoLinee("menu"); apriMenuCentro(z.p); cx.stop_propagation(); })

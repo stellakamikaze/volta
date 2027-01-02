@@ -28209,7 +28209,7 @@ def hz551(repo: Path, casa: Path) -> str | None:
 
 # Le eccezioni alla scala di misure.js: (file, testo della riga). Ognuna ha il suo perché nel codice e in DESIGN.md.
 FUORI_SCALA = [("casa.js", ".text_size(30)"), ("barra.js", ".text_size(17)"), ("testata.js", ".p(3).rounded(RAGGIO.controllo - 1)"),
-               ("guida.js", ".gap(5).p(7)"), ("guida.js", ".rounded(3)"), ("notaui.js", 'const VELO = "#05080c66";')]
+               ("guida.js", ".gap(5).p(7)"), ("guida.js", ".rounded(3)"), ("notaui.js", 'const VELO = "#05080c66";'), ("nodi.js", 'const SENZA_BORDO = "#00000000";')]
 
 
 def hz552(repo: Path, casa: Path) -> str | None:
