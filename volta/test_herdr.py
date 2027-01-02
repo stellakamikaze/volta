@@ -1034,7 +1034,8 @@ HZ224 Rinomina di un progetto (#6681, passo 4, 26/11/2026, con node): rinominaPr
 HZ225 un lead non nasce su un task che una sessione viva tiene già (#6400, 26/11/2026): la sonda dà in primo il
       primo messaggio della persona (non /clear, non i meta, non gli esiti dei comandi, uguale al secondo giro); il capo salta
       il task il cui #id sta nel nome, nel titolo o in primo, anche da un altro progetto; una sessione chiusa non
-      tiene niente, e #70 non tiene il #7.
+      tiene niente, e #70 non tiene il #7. Durante una rotazione (#8090, 2/1/2027) titolo e primo sono vuoti: vale il
+      numero fra trattini nel nome, e il capo ricorda per id i task che la sessione teneva al giro prima.
 HZ226 il clic sul gruppo di un progetto (#6686, 26/11/2026, con node): daAgganciare tiene le sessioni vive senza
       scheda (lavorano, ti aspettano o hanno un annullo), lascia fuori quelle in attesa di un comando, in errore,
       l'ultima lettura di una macchina giù e quelle con una scheda; prima questa macchina, poi le altre, al tetto.
@@ -20927,27 +20928,44 @@ def hz225(repo: Path, casa: Path) -> str | None:
     def t(i):
         return {"id": i, "titolo": f"Task {i}", "progetto": "x", "giorni": None, "quando": "settimana", "chi": "io",
                 "gruppo": "io", "priorita": "media", "stato": "da fare", "attende": []}
-    vista = {"gruppi": [{"tipo": "io", "todo": [t(4), t(6), t(7), t(8)]}],
-             "progetti": [{"slug": s, "nome": s, "da_dove": {"id": i}} for s, i in (("s", 4), ("u", 6), ("w", 7), ("z", 8))]}
+    vista = {"gruppi": [{"tipo": "io", "todo": [t(4), t(6), t(7), t(8), t(8087), t(9100)]}],
+             "progetti": [{"slug": s, "nome": s, "da_dove": {"id": i}}
+                          for s, i in (("s", 4), ("u", 6), ("w", 7), ("z", 8), ("r", 8087), ("k", 9100))]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
     sess = casa / "sessioni.json"
-    sess.write_text(json.dumps({"macchine": [], "sessioni": [
+    ruota = {"id": "f", "questa": True, "progetto": "altro", "nome": "altro-finire-la-prova"}
+    ferme = [
         {"id": "a", "sessionId": "sa", "questa": True, "progetto": "altro", "nome": "inizio altro", "titolo": "Lavoro", "primo": v["primo"]},
         {"id": "b", "sessionId": "sb", "questa": True, "progetto": "altro", "nome": "b", "titolo": "Correzione di #6 e #70"},
         {"id": "c", "sessionId": "sc", "questa": True, "progetto": "altro", "nome": "lead #7", "titolo": "", "chiusa": True},
-        {"id": "d", "sessionId": "sd", "questa": True, "progetto": "altro", "nome": "#8 tenuto", "titolo": ""}]}), encoding="utf-8")
+        {"id": "d", "sessionId": "sd", "questa": True, "progetto": "altro", "nome": "#8 tenuto", "titolo": ""},
+        # fra il /clear e il nuovo /inizio di una rotazione: niente titolo, niente primo, il numero solo nel nome (#8090)
+        {"id": "e", "sessionId": "se", "questa": True, "progetto": "altro", "nome": "altro-8087-centro-di", "titolo": None, "primo": ""}]
     ora = str(int(_dt(2026, 11, 26, 10, 0).timestamp() * 1000))
     env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
            "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(casa / "nasci.json"), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_ORA": ora}
-    r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
-    try:
-        g = json.loads(r.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        return f"il giro del capo si rompe: {(r.stderr or r.stdout)[-300:]}"
+
+    def giro_capo(**f):
+        sess.write_text(json.dumps({"macchine": [], "sessioni": ferme + [{**ruota, **f}]}), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"lead": f"il giro del capo si rompe: {(r.stderr or r.stdout)[-300:]}"}
+    g = giro_capo(sessionId="sf1", titolo="Prova", primo="/inizio altro -- --rotazione #9100")
     if g.get("lead") != ["w"]:
         return f"un lead nasce su un task tenuto da una sessione viva, o non nasce su quello libero: {g.get('lead') or g}"
+    # 3. la stessa sessione durante la rotazione (#8090): il sessionId cambia, l'id resta, e il capo ricorda il suo
+    # task dal giro prima, per due giri; col compito nuovo il task di prima torna libero
+    for volta in (1, 2):
+        g = giro_capo(sessionId="sf2", titolo=None, primo="")
+        if g.get("lead") != []:
+            return f"un lead nasce sul task di una sessione che sta ruotando (giro {volta}): {g.get('lead')}"
+    g = giro_capo(sessionId="sf2", titolo=None, primo="/inizio altro -- --rotazione #9200")
+    if g.get("lead") != ["k"]:
+        return f"col compito nuovo il task di prima resta tenuto: {g.get('lead')}"
     return None
 
 
@@ -35566,6 +35584,9 @@ VELENI = [
     ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        for campo in ("nome", "titolo", "primo"):', '        for campo in ("nome", "titolo"):'),
     ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not isinstance(s, dict) or s.get("chiusa"):\n            continue\n        for campo', '        if not isinstance(s, dict):\n            continue\n        for campo'),
     ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', 'r"(?<![\\w&])#(\\d{1,7})\\b"', 'r"#(\\d)"'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '            suoi.update(int(n) for n in NUMERO_NEL_NOME.findall(s["nome"]))', '            pass'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not s.get("primo"):', '        if False:'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not s.get("primo"):', '        if True:'),
     ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '                "primo": s.get("primo")[:400] if isinstance(s.get("primo"), str) else "",\n', ''),
     ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '        if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):\n            continue\n        tx = testo(c or "")', '        tx = testo(c or "")'),
     ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', 'd.get("type") != "user" or d.get("isMeta"):', 'd.get("type") != "user":'),
