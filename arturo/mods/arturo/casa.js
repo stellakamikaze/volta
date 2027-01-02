@@ -69,11 +69,11 @@ export class Casa {
     this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
     this.rinominaVista = shared("arturo.rinomina.fatto")?.quando ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
-    this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; this.acceso = null; cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; this.acceso = null; if (this.filtro && this.linee.nodi.attiva()) this.linee.nodi.mostra(this.filtro, 0); cx.notify(); });
     // la stessa regola del clic: con una selezione Invio sceglie o toglie, non apre una conversazione (#7506)
     this.input.on("submit", (_e, cx) => { if (this.premi(cx)) return; if (this.linee.attiva()) return this.linee.invio(cx); const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
     this.handle = cx.focus_handle();
-    // la seconda vista dei progetti, con l'interruttore accanto al titolo (#8087)
+    // le altre due viste dei progetti, Nodi e Linee, con l'interruttore accanto al titolo (#8087, #8097)
     this.linee = new Linee(this);
     this.linee.apri(cx);
     // Niente terminale() qui: la parte nasce la prima volta che si mostra, cioè a ⌘T, e la rimanderebbe
@@ -88,7 +88,7 @@ export class Casa {
   // tocca durante un disegno: i segni nuovi si seguono in un giro a parte, subito dopo.
   guarda(cx) {
     const lt = shared("arturo.lotto"), rn = shared("arturo.rinomina.fatto");
-    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|") + this.linee.segno();
+    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|") + this.linee.segno() + this.linee.nodi.segno();
     if (segni === this.segni) return;
     this.segni = segni;
     cx.timer.after(0, (cx) => this.segui(cx));
@@ -114,6 +114,7 @@ export class Casa {
     if (a === this.aperta) return;
     this.aperta = a;
     this.linee.rami.chiudi();
+    this.linee.nodi.intera();
     this.acceso = null;
     this.filtro = "";
     this.at = 0;

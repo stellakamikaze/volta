@@ -1,4 +1,4 @@
-// I Rami di un progetto (#8087): si aprono da una riga delle Linee, al posto dell'elenco. A sinistra la storia come un
+// I Rami di un progetto (#8087): si aprono da una riga delle Linee o da un nodo della mappa, al loro posto. A sinistra la storia come un
 // albero steso, un ramo per filone o sottoprogetto e un punto per sessione; a destra le tappe e i todo aperti. I calcoli
 // stanno in rami-logica.js, lo stato (progetto aperto e sessione scelta) qui, i dati nella vista Linee che la tiene.
 
@@ -108,7 +108,7 @@ export class Rami {
         .child(h_flex().id("rami-torna").flex_none().h(PULSANTE.piccolo).pl(SPAZIO.m).pr(SPAZIO.l).gap(SPAZIO.s).items_center().rounded(RAGGIO.controllo).border_1().border_color(t.border)
           .cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.linee.esci(cx))
           .child(svg(ICONA("chevron-left")).size(ICONA_MISURA.piccola).text_color(t.muted))
-          .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("Linee")))
+          .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(this.linee.nomeVista())))
         .child(div().min_w(0).truncate().font_family(ARCHIVO).text_size(TESTO.titolo).text_color(t.foreground).child(p.nome))
         .when(Boolean(padre), (el) => el.child(div().flex_none().text_size(TESTO.etichetta).text_color(t.muted).child(`dentro ${padre?.nome}`)))
         .child(gesto(t, "rami-menu", "Altro", () => { usoLinee("menu"); apriMenuCentro(p); }).flex_none().border_1().border_color(t.border))
