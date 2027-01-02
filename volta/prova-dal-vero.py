@@ -2823,6 +2823,13 @@ def scenario_reparti(b: Banco) -> None:
     b.clic("repa-attrezzi")
     b.non_c_e("vgh-soffitta")
 
+    # prima di `prova drag`, che l'app installata può non avere: Esc e il clic fuori non creano il reparto (#8101)
+    b.clic("volta-rep-nuovo")
+    b.c_e("nome-reparto")
+    avvisa_prima(b, "S22", "nome-reparto", "nr-esci", "Cantina")
+    if b.visibile("reph-mio-cantina-alto"):
+        raise Errore("S22: Esc ha creato il reparto")
+
     # in ordine dall'alto in basso, come si vedono
     fila = lambda: [e["id"][4:] for e in sorted(b.prova("elements", "--prefix", "vgh-")["elements"], key=lambda e: e["y"]) if e["id"][4:] in sum(REPARTI.values(), ())]
     prima, ordine = len(b.nascite()), progetti / "reparti.json"
@@ -2908,11 +2915,6 @@ def scenario_reparti(b: Banco) -> None:
     b.tasto("escape")   # il nome è quello di prima: chiude subito
     b.non_c_e("nome-reparto")
     b.c_e("vgh-bussola")
-    b.clic("volta-rep-nuovo")
-    b.c_e("nome-reparto")
-    avvisa_prima(b, "S22", "nome-reparto", "nr-esci", "Cantina")
-    if su_disco().get("nuovi") != ["mio-officina"]:
-        raise Errore("S22: Esc ha creato il reparto: %s" % su_disco())
     b.clic("vgh-bussola")
     b.aspetta(lambda: len(b.nascite()) > prima and b.nascite()[-1].get("progetto") == "bussola", "la nascita dal clic su un progetto fermo", 45)
     gesti("apri", "progetto")
