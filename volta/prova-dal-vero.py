@@ -2094,7 +2094,9 @@ def scenario_scheda(b: Banco) -> None:
                                          "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (SCHEDA_ID, ricevuto)]}}) + "\n")
     # Il pannello è già nascosto quando la finestra si apre: la sua parte non nasce, e la scheda nuova la fa comparire
     # la barra (chiamaScheda). Cambiare layout e tornare dà lo stesso stato senza riaprire la finestra; una parte
-    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda.
+    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda. S8 finisce sulla schermata
+    # Progetti, che nasconde il pannello (#8103): si parte dal terminale.
+    comando(b.c, ["do", "arturo.casa-chiudi"])
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     if rc != 0:
@@ -3444,7 +3446,7 @@ def semina_centro(c: dict) -> dict:
     for nome, titolo, progetto, *altro in (("rete", "Comprare la rete", CENTRO, "--chi", "io", "--quando", "più avanti"),
                                            ("meli", "Potare i meli", "orto-gufi", "--scadenza", "2026-12-20"),
                                            ("concime", "Concimare", CENTRO, "--chi", "decidi", "--scadenza", "2027-01-20")):
-        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json")
+        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json", "--forza")   # S28 li semina dopo S27
         if rc != 0:
             raise Errore("il todo %s non si aggiunge: %s" % (titolo, (err or out)[-200:]))
         numeri[nome] = json.loads(out)["id"]
