@@ -3684,6 +3684,8 @@ def scenario_nodi(b: Banco) -> None:
     dentro = "%s/orto-gufi" % CENTRO
     riavvia(b)
     b.c_e("vgh-%s" % CENTRO, tetto=90)
+    # S23 lascia aperta una lista a destra: la mappa resta stretta e i filtri stanno dietro il loro pulsante (2/1/2027)
+    comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     b.tasto("cmd-t")
     b.c_e("casa-vista-nodi")
     b.clic("casa-vista-nodi")
@@ -3748,6 +3750,7 @@ def scenario_nodi(b: Banco) -> None:
     b.non_c_e("menu-progetto")
     riavvia(b, "arturo-carta")
     b.c_e("vgh-%s" % CENTRO, tetto=90)
+    comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     b.tasto("cmd-t")
     mappa_pulita(b)
     b.scatto("mappa-carta")
