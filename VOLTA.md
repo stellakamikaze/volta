@@ -821,6 +821,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ256). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
+- Un task tenuto da una sessione viva non riceve un lead, anche mentre la sessione ruota (2/1/2027, #8090). Fra il
+  `/clear` e il nuovo `/inizio` la sonda dà titolo e primo messaggio vuoti: `task_tenuti` di `volta_capo.py` legge
+  allora il numero fra trattini nel nome (`x-8087-centro-di`) e i task che la sessione teneva al giro prima, scritti
+  per id in `tenuti` di `capo-lead.json` (dopo `/clear` cambia il sessionId, l'id del lavoro no). Banco HZ225.
 
 ### Chi scrive quale file (25/12/2026, #7026)
 
