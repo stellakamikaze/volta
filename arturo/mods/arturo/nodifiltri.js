@@ -1,4 +1,4 @@
-// I comandi sopra la mappa Nodi (#8102): come si divide, chi si vede, quali temi. Si combinano fra loro e restano alla riapertura.
+// I comandi sopra la mappa Nodi (#8102): come si divide, in che ordine, chi si vede, quali temi. Si combinano fra loro e restano alla riapertura.
 // I calcoli stanno in nodi-logica.js, lo stato in shared; nodi.js dice cosa fare quando si tocca una voce.
 
 import { div } from "gpui-kit";
@@ -10,8 +10,8 @@ import { PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 export const FILTRI = "arturo.nodi.filtri";
 export const filtri = () => shared(FILTRI) ?? {};
-// Sotto RIGA_INTERA le tre scelte stanno dietro un pulsante, se no mangiano la mappa.
-const RIGA_INTERA = 1020, TUTTI = "Tutti i temi";
+// Sotto RIGA_INTERA le scelte andrebbero su più righe e mangerebbero la mappa: stanno dietro un pulsante, e resta fuori solo l'ordine.
+const RIGA_INTERA = 1400, TUTTI = "Tutti i temi";
 const VUOTO = 0.45;   // quanto resta di una voce che non darebbe nessun nodo
 
 const voce = (t, id, x, azione, conto) => h_flex().id(id).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).gap(SPAZIO.s).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta).whitespace_nowrap()
@@ -36,9 +36,11 @@ export function riassunto(c) {
 export function comandiUi(t, c, largo, cambia, aperti, apri) {
   const stretta = largo < RIGA_INTERA, conti = righeDi([TUTTI, ...c.temi.map((x) => `${x.nome} ${x.quanti}`)], largo - 2 * SPAZIO.xxl) === 1;   // i conti dei temi, se la riga resta una
   const tema = (x) => ({ temi: x.accesa ? c.scelti.filter((k) => k !== x.k) : [...c.scelti, x.k] });
+  const ordine = () => scelta(t, "nodi-ordine", "Dall'alto", c.ordini.map((x) => voce(t, `nodi-o-${x.k}`, { ...x, nome: stretta ? x.corto : x.nome }, (_e, cx) => cambia({ ordine: x.k }, cx))));
   const scelte = () => [
     h_flex().id("nodi-scelte").flex_none().flex_wrap().gap(SPAZIO.m).gap_x(SPAZIO.xl).items_center()
       .child(scelta(t, "nodi-dividi", "Dividi per", c.dividi.map((x) => voce(t, `nodi-d-${x.k}`, x, (_e, cx) => cambia({ div: x.k }, cx)))))
+      .when(!stretta, (el) => el.child(ordine()))
       .child(scelta(t, "nodi-mostra", "Mostra", c.mostrare.map((x) => voce(t, `nodi-v-${x.k}`, x, (_e, cx) => cambia({ mostra: x.k }, cx), true)))),
     ...(!c.temi.length ? [] : [h_flex().id("nodi-temi").flex_none().flex_wrap().gap(SPAZIO.s).items_center()
       .child(pastiglia(t, "nodi-a-tutti", { nome: TUTTI, accesa: !c.scelti.length }, (_e, cx) => cambia({ temi: [] }, cx)))
@@ -47,6 +49,7 @@ export function comandiUi(t, c, largo, cambia, aperti, apri) {
   return v_flex().id("nodi-comandi").flex_none().px(SPAZIO.xxl).pb(SPAZIO.m).gap(SPAZIO.m)
     .when(stretta, (el) => el.child(h_flex().gap(SPAZIO.m).items_center()
       .child(gesto(t, "nodi-filtri", aperti ? "Chiudi i filtri" : "Filtri", (_e, cx) => apri(cx), t.accent).border_1().border_color(t.border))
-      .child(div().id("nodi-riassunto").flex_1().min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(riassunto(c)))))
+      .child(div().id("nodi-riassunto").flex_1().min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(riassunto(c)))
+      .child(ordine())))
     .when(!stretta || aperti, (el) => el.children(scelte()));
 }

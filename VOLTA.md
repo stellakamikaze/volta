@@ -482,18 +482,20 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   già sull'anteprima, `arturo.menuprogetto-<slug>` apre il menu del tasto destro di un progetto della colonna
   e `arturo.menutessera-<slug>` quello di una tessera di ⌘T. Mai `uniscivai` in una prova sui dati veri. Il
   comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `progetti-logica.js`. Banchi HZ177, HZ178 e HZ192.
-- La mappa Nodi (2/1/2027, #8097, da rivedere il 1/2/2027): nell'interruttore Tessere | Nodi | Linee è la prima vista del centro, e chi aveva
-  lasciato le Linee trova lei finché non sceglie (`arturo.casa.nodi`). Da fuori `herdr-app do arturo.casa-nodi`. Reparto al centro, progetti
-  attorno, sottoprogetti legati al loro; il colore è da quanti giorni non c'è un passo, la grandezza il lavoro, il bordo arancio dice che tocca
-  alla persona. Il primo clic o Invio avvicina la famiglia e apre il dettaglio, dove si conferma o si corregge la tappa (`dati.py --tappa`); il
-  secondo apre i Rami; Esc torna indietro di un passo. I calcoli stanno in `nodi-logica.js`, il disegno in `nodi.js`. La posa è un generatore che
-  gira in `cx.spawn` e cede il turno, perché Volta ferma un disegno oltre 50 ms; si rifà solo se cambiano misura, nomi o raggi. Le larghezze
-  dei nomi vengono da una tabella, il kit non misura un testo: un carattere nuovo dell'interfaccia la vuole rifatta. Sopra la mappa
-  stanno i filtri (#8102): "Dividi per" tema, tipo, tappa o ultimo passo, "Mostra" e uno o più temi; si combinano, restano alla riapertura
-  (`arturo.nodi.filtri`) e sotto i 1.020 punti stanno dietro un pulsante (`nodifiltri.js`). I temi e chi sta dove vengono da `dati.py`, mai dal
-  repository; nel dettaglio il tema si corregge (`dati.py --tema`). Un sottoprogetto lontano dal suo progetto si lega al centro del gruppo:
-  `vista` lavora su copie, il dettaglio sul nodo di partenza. Prima di allungare la mappa la posa riprova ogni gruppo da altre partenze. Banchi
-  HZ747 e HZ748, scenario S28.
+- La mappa Nodi (2/1/2027, #8097, in colonne dal #8103, da rivedere il 1/2/2027): nell'interruttore Tessere | Nodi | Linee è la prima vista del
+  centro, e chi aveva lasciato le Linee trova lei finché non sceglie (`arturo.casa.nodi`). Da fuori `herdr-app do arturo.casa-nodi`. I gruppi
+  stanno in colonne, al più quattro, e in ognuno i progetti vanno dall'alto in basso lungo un tronco, coi sottoprogetti rientrati sotto il loro.
+  "Dall'alto" dice la sequenza: il più recente (partenza) o la tappa, coi lavori sempre aperti in fondo; a destra del nome ci sono i giorni o la
+  tappa. Il colore del cerchio è da quanti giorni non c'è un passo, la grandezza il lavoro, il bordo arancio dice che tocca alla persona. Il primo
+  clic o Invio apre il dettaglio sotto la mappa, che resta com'è e scorre: lì si conferma o si corregge la tappa (`dati.py --tappa`); il secondo
+  apre i Rami; Esc torna indietro di un passo. I calcoli stanno in `nodi-logica.js`, il disegno in `nodi.js`. La posa si fa dentro il disegno, che
+  Volta ferma oltre 50 ms: un gruppo resta nell'ordine finché la mappa non si allunga, e `PASSI_MAX` mette un tetto ai tentativi. Le larghezze dei
+  nomi vengono da una tabella, il kit non misura un testo: un carattere nuovo dell'interfaccia la vuole rifatta. Sopra la mappa stanno i filtri
+  (#8102): "Dividi per" tema, tipo, tappa o ultimo passo, "Mostra" e uno o più temi; si combinano, restano alla riapertura (`arturo.nodi.filtri`)
+  e sotto i 1.400 punti stanno dietro un pulsante, tranne l'ordine (`nodifiltri.js`). I temi e chi sta dove vengono da `dati.py`, mai dal
+  repository; nel dettaglio il tema si corregge (`dati.py --tema`). Un sottoprogetto in un altro gruppo sta lì come un progetto: `vista` lavora su
+  copie, il dettaglio sul nodo di partenza. Il MacBook ha circa 1.013 punti per la mappa: una modifica alla posa si guarda anche a quella misura.
+  Banchi HZ747 e HZ748, scenario S28.
 - La vista Linee (1/1/2027, #8087, da rivedere il 1/2/2027): terza voce dell'interruttore accanto al titolo Progetti; da fuori
   `herdr-app do arturo.casa-linee` e `arturo.casa-tessere` aprono la schermata già su quella vista. Una riga per
   progetto: il lavoro delle ultime 14 settimane è una linea più o meno spessa, a destra di oggi ci sono tappe o scadenze, e le righe sono

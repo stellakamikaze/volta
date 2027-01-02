@@ -3690,8 +3690,8 @@ def mappa_pulita(b: Banco) -> None:
 
 def scenario_nodi(b: Banco) -> None:
     """S28, la mappa Nodi (#8097): 51 progetti e 27 sottoprogetti inventati senza un nome sopra un altro, nei due temi di colore; divisa
-    per tema o per tappa, coi filtri insieme (#8102), e il tema corretto dal dettaglio; un clic
-    avvicina la famiglia, la tappa si corregge dal dettaglio, Invio apre i Rami ed Esc torna indietro di un passo per volta; frecce,
+    per tema o per tappa, dal più recente o con le tappe in fila (#8103), coi filtri insieme (#8102), e il tema corretto dal dettaglio; un clic
+    apre il dettaglio, la tappa si corregge dal dettaglio, Invio apre i Rami ed Esc torna indietro di un passo per volta; frecce,
     ricerca e menu col tasto destro."""
     semina_mappa(b)
     file = Path(b.c["home"]) / ".claude" / "cache" / "centro-dati.json"
@@ -3718,6 +3718,15 @@ def scenario_nodi(b: Banco) -> None:
     mappa_pulita(b)
     b.scatto("tappe")
     b.clic("nodi-d-tema")
+    # Due monti, fermo da 54 giorni ma alla tappa 2, sale sopra i progetti senza una fine
+    posto = lambda: sorted(b.prova("elements", "--prefix", "no-")["elements"], key=lambda e: (e["x"], e["y"])).index(next(e for e in b.prova("elements", "--prefix", "no-")["elements"] if e["id"] == "no-%s" % CENTRO))
+    prima = posto()
+    b.clic("nodi-o-tappa")
+    b.aspetta(lambda: posto() < prima, "le tappe in fila: Due monti più in alto")
+    mappa_pulita(b)
+    b.scatto("ordine-tappa")
+    b.clic("nodi-o-passo")
+    b.aspetta(lambda: posto() == prima, "di nuovo dal più recente")
     b.clic("nodi-v-te")
     b.clic("nodi-a-0")
     b.clic("nodi-a-1")
@@ -3910,8 +3919,9 @@ VELENI = (
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s28", "testata.js", "    this.seguiDavanti(cx);\n", "", "sparire: il pannello a destra"),
-    ("s28", "nodi-logica.js", "+ larghezza(testo) + 6", "+ larghezza(testo) * 0.4 + 6", "S28: nodi sovrapposti"),
-    ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "i soli nodi dei due temi"),
+    ("s28", "nodi-logica.js", "y: da + j * RIGA, w", "y: da + j * (RIGA - 6), w", "S28: nodi sovrapposti"),
+    ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "le tappe in fila"),
+    ("s28", "nodi-logica.js", "{ prima } = ORDINI[ordine]", "{ prima } = ORDINI.passo", "le tappe in fila"),
     ("s28", "nodi.js", "{ if (k === null) return false; this.intera(); return true; }", "return false;", "a schermo: nodi-mappa"),
     ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
     ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),
