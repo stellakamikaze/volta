@@ -983,7 +983,7 @@ HZ211 la riga di una sessione (step 4 del piano): N scrive alla sessione e M apr
 HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un pulsante forte per riga (Approva
       su un permesso, Rispondi sulla raccomandata, altrimenti Apri), il permesso mostra il comando e il perché
       senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si mostra e torna com'era
-      (pannelloConCoda), niente riga dei tasti, la testata dice Direttore. Senza la CLI di Arturo carica() spegne
+      (pannelloDavanti, HZ749), niente riga dei tasti, la testata dice Direttore. Senza la CLI di Arturo carica() spegne
       inCorso, così all'arrivo di Arturo la barra legge subito todo e progetti.
 HZ213 Cerca doppioni da Arturo (22/11/2026, rifatto il 23/11/2026): il calcolo non gira più nel mod, che Herdr
       ferma senza errore se non cede il turno. cercaDoppioni di dati.js chiama `arturo progetti doppioni --json
@@ -1034,7 +1034,8 @@ HZ224 Rinomina di un progetto (#6681, passo 4, 26/11/2026, con node): rinominaPr
 HZ225 un lead non nasce su un task che una sessione viva tiene già (#6400, 26/11/2026): la sonda dà in primo il
       primo messaggio della persona (non /clear, non i meta, non gli esiti dei comandi, uguale al secondo giro); il capo salta
       il task il cui #id sta nel nome, nel titolo o in primo, anche da un altro progetto; una sessione chiusa non
-      tiene niente, e #70 non tiene il #7.
+      tiene niente, e #70 non tiene il #7. Durante una rotazione (#8090, 2/1/2027) titolo e primo sono vuoti: vale il
+      numero fra trattini nel nome, e il capo ricorda per id i task che la sessione teneva al giro prima.
 HZ226 il clic sul gruppo di un progetto (#6686, 26/11/2026, con node): daAgganciare tiene le sessioni vive senza
       scheda (lavorano, ti aspettano o hanno un annullo), lascia fuori quelle in attesa di un comando, in errore,
       l'ultima lettura di una macchina giù e quelle con una scheda; prima questa macchina, poi le altre, al tetto.
@@ -1275,15 +1276,24 @@ HZ740 i rilievi di Astra sulla lista della sessione (#8067, 31/12/2026, col pann
 HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero): sulla riga, nel piede, o in un avviso se la
       lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
 HZ742 Esc e il clic fuori, con qualcosa da perdere, avvisano, e solo il secondo chiude (#8085 e #8089, 1/1/2027, con Su cosa
-      lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri): senza la regola del dialogo e senza `modal` li
-      prende Herdr, che chiude al primo colpo. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
+      lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri; dal 2/1, #8101, anche Aggiungi un todo, il nome o il
+      progetto di una sessione e il nome di un reparto; #8105, i campi del menu Altro di un todo): senza la regola del
+      dialogo e senza `modal` li prende Herdr, che chiude al primo colpo. Un menu lo chiude Herdr anche con `modal` e col
+      tasto destro, se il clic non si ferma prima. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
 HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.js e linee.js veri): una riga per ogni progetto del
       file dei dati, divisi per ritmo; senza dati.py niente interruttore; filtro anche sui sottoprogetti; una tappa toglie le scadenze.
 HZ746 i todo e il menu di un progetto dai Rami (#8087, 1/1/2027, con node e le parti vere): argomenti di ogni comando, riga spenta
      finché i dati non sono rifatti, spostamento, riapertura, reparto, e la voce senza scheda che si rinomina e basta.
-HZ747 la mappa Nodi (#8097, 2/1/2027, con node, casa.js, linee.js e nodi.js veri): chi aveva le Linee la trova al loro posto, nessuna
-     scritta sopra un'altra con 51 progetti e 27 sottoprogetti inventati a cinque misure, clic e Invio avvicinano e poi aprono i Rami, Esc
-     torna indietro di un passo per volta, frecce e ricerca, la tappa toccata si salva e torna com'era se non riesce.
+HZ747 la mappa Nodi (#8097, in colonne dal #8103, 2/1/2027, con node, casa.js, linee.js e nodi.js veri): chi aveva le Linee la trova al
+     loro posto; 51 progetti e 27 sottoprogetti inventati a sei larghezze, senza una riga sopra un'altra o fuori; i gruppi nell'ordine
+     finché la mappa non si allunga; clic e Invio aprono il dettaglio e poi i Rami, Esc torna indietro di un passo per volta, le frecce
+     vanno alla riga o alla colonna accanto, la ricerca, la tappa toccata si salva e torna com'era se non riesce.
+HZ748 temi, filtri e ordine della mappa Nodi (#8102 e #8103, 2/1/2027, con node e le parti vere): quattro divisioni, filtri che si combinano e
+     restano alla riapertura, ordine per data o per tappa, sottoprogetto staccato dal suo progetto senza perdere "Dentro", tema corretto
+     dal dettaglio, e 240 combinazioni senza righe sovrapposte e in sequenza. Coi dati di una config senza temi la mappa si divide per tipo.
+HZ749 il pannello Da fare segue chi sta davanti (#8103, 2/1/2027, con node, testata.js, barra.js e schedaui.js veri): nascosto con Progetti,
+     in vista col Direttore, com'era al terminale; una mano della persona nel frattempo vince; da Progetti al Direttore e ritorno, aperti e
+     chiusi in fretta, o dopo una riapertura non resta nello stato sbagliato; una lista che arriva con Progetti davanti aspetta l'uscita.
 HZ745 i Rami di un progetto (#8087, 1/1/2027, con node, casa.js, linee.js e rami.js veri): clic e Invio su una riga li aprono, Esc
       torna sulla stessa riga; destra e sinistra aprono i sottoprogetti nelle Linee; un ramo per sottoprogetto o filone, coi suoi todo.
 HZ743 il nome di un progetto senza titolo (#8085, 1/1/2027, con node): le parole comuni restano minuscole ("Vasi di
@@ -19600,10 +19610,6 @@ console.log(JSON.stringify({
   minima: [m.cartaMinima({ aspetta: "permission prompt" }), m.cartaMinima({ aspetta: "elicitation dialog" })].map((c) => [c.domanda, c.chiedePermesso ?? false]),
   gruppi: m.GRUPPI_ORCHESTRA.map(([k]) => (m.DENTRO_GRUPPO[k] ?? "").split(/[\s,]+/).filter(Boolean).length),
   mostrata: [tt.codaMostrata(lay("coda")), tt.codaMostrata(lay("main")), tt.codaMostrata(null)],
-  pannello: [tt.pannelloConCoda(false, true, false, false), tt.pannelloConCoda(false, true, true, false),
-    tt.pannelloConCoda(true, false, true, true), tt.pannelloConCoda(true, false, false, true), tt.pannelloConCoda(true, false, true, false),
-    tt.pannelloConCoda(true, true, false, true), tt.pannelloConCoda(false, false, false, false),
-    tt.pannelloConCoda(false, true, true, false, false)],
   senzaArturo: [tt.pannelloConArturo(false, false, false), tt.pannelloConArturo(false, true, true), tt.pannelloConArturo(false, true, false),
     tt.pannelloConArturo(true, true, true), tt.pannelloConArturo(true, true, false), tt.pannelloConArturo(true, false, true)],
 }));
@@ -19619,10 +19625,6 @@ def hz212(repo: Path, casa: Path) -> str | None:
                           ("this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte))", "la riga non ha il pulsante forte"),
                           ('.font_family("Atkinson Hyperlegible Mono").text_size(TESTO.etichetta).text_color(t.foreground).child(cmd.testo)', "la carta del permesso non mostra il comando intero"),
                           ("`Arturo non lo approva da solo: ${motivo}.`", "la carta del permesso non dice perché"),
-                          # il layout una volta al secondo (#7035), e solo col Direttore in vista (#7299): HZ410 lo prova
-                          ("cx.timer.after(this.mostrata ? GIRO_PANNELLO_MS : 200, passo);",
-                           "il pannello Da fare non segue il Direttore, o legge il layout a ogni giro"),
-                          ('    if (d.fai) run(d.fai, { id: "pannello" });', "il pannello Da fare non si nasconde"),
                           ("DENTRO_GRUPPO[g.chiave]", "l'intestazione di un gruppo non dice cosa c'è dentro"),
                           ('.child("Direttore")', "la testata non dice Direttore")):
         if pezzo not in coda:
@@ -19665,11 +19667,6 @@ def hz212(repo: Path, casa: Path) -> str | None:
         return f"un gruppo senza descrizione o con più di quattro parole: {d['gruppi']}"
     if d["mostrata"] != [True, False, False]:
         return f"codaMostrata sbaglia: {d['mostrata']}"
-    attesi = [{"fai": None, "mio": False}, {"fai": "layout.show", "mio": True}, {"fai": None, "mio": False},
-              {"fai": "layout.hide", "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": True}, {"fai": None, "mio": False},
-              {"fai": None, "mio": False}]
-    if d["pannello"] != attesi:
-        return f"pannelloConCoda: {d['pannello']} (atteso {attesi})"
     # F5 del piano (#6827): senza la CLI il pannello si nasconde; torna solo quello nascosto da questa regola
     attesi = [{"fai": "layout.hide", "mio": True}, {"fai": None, "mio": True}, {"fai": None, "mio": False},
               {"fai": "layout.show", "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": False}]
@@ -20927,27 +20924,44 @@ def hz225(repo: Path, casa: Path) -> str | None:
     def t(i):
         return {"id": i, "titolo": f"Task {i}", "progetto": "x", "giorni": None, "quando": "settimana", "chi": "io",
                 "gruppo": "io", "priorita": "media", "stato": "da fare", "attende": []}
-    vista = {"gruppi": [{"tipo": "io", "todo": [t(4), t(6), t(7), t(8)]}],
-             "progetti": [{"slug": s, "nome": s, "da_dove": {"id": i}} for s, i in (("s", 4), ("u", 6), ("w", 7), ("z", 8))]}
+    vista = {"gruppi": [{"tipo": "io", "todo": [t(4), t(6), t(7), t(8), t(8087), t(9100)]}],
+             "progetti": [{"slug": s, "nome": s, "da_dove": {"id": i}}
+                          for s, i in (("s", 4), ("u", 6), ("w", 7), ("z", 8), ("r", 8087), ("k", 9100))]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
     sess = casa / "sessioni.json"
-    sess.write_text(json.dumps({"macchine": [], "sessioni": [
+    ruota = {"id": "f", "questa": True, "progetto": "altro", "nome": "altro-finire-la-prova"}
+    ferme = [
         {"id": "a", "sessionId": "sa", "questa": True, "progetto": "altro", "nome": "inizio altro", "titolo": "Lavoro", "primo": v["primo"]},
         {"id": "b", "sessionId": "sb", "questa": True, "progetto": "altro", "nome": "b", "titolo": "Correzione di #6 e #70"},
         {"id": "c", "sessionId": "sc", "questa": True, "progetto": "altro", "nome": "lead #7", "titolo": "", "chiusa": True},
-        {"id": "d", "sessionId": "sd", "questa": True, "progetto": "altro", "nome": "#8 tenuto", "titolo": ""}]}), encoding="utf-8")
+        {"id": "d", "sessionId": "sd", "questa": True, "progetto": "altro", "nome": "#8 tenuto", "titolo": ""},
+        # fra il /clear e il nuovo /inizio di una rotazione: niente titolo, niente primo, il numero solo nel nome (#8090)
+        {"id": "e", "sessionId": "se", "questa": True, "progetto": "altro", "nome": "altro-8087-centro-di", "titolo": None, "primo": ""}]
     ora = str(int(_dt(2026, 11, 26, 10, 0).timestamp() * 1000))
     env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
            "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(casa / "nasci.json"), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_ORA": ora}
-    r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
-    try:
-        g = json.loads(r.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        return f"il giro del capo si rompe: {(r.stderr or r.stdout)[-300:]}"
+
+    def giro_capo(**f):
+        sess.write_text(json.dumps({"macchine": [], "sessioni": ferme + [{**ruota, **f}]}), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"lead": f"il giro del capo si rompe: {(r.stderr or r.stdout)[-300:]}"}
+    g = giro_capo(sessionId="sf1", titolo="Prova", primo="/inizio altro -- --rotazione #9100")
     if g.get("lead") != ["w"]:
         return f"un lead nasce su un task tenuto da una sessione viva, o non nasce su quello libero: {g.get('lead') or g}"
+    # 3. la stessa sessione durante la rotazione (#8090): il sessionId cambia, l'id resta, e il capo ricorda il suo
+    # task dal giro prima, per due giri; col compito nuovo il task di prima torna libero
+    for volta in (1, 2):
+        g = giro_capo(sessionId="sf2", titolo=None, primo="")
+        if g.get("lead") != []:
+            return f"un lead nasce sul task di una sessione che sta ruotando (giro {volta}): {g.get('lead')}"
+    g = giro_capo(sessionId="sf2", titolo=None, primo="/inizio altro -- --rotazione #9200")
+    if g.get("lead") != ["k"]:
+        return f"col compito nuovo il task di prima resta tenuto: {g.get('lead')}"
     return None
 
 
@@ -24272,7 +24286,7 @@ export function trovaId(e, id) {
   return null;
 }
 export const InputState = { new: (o) => {
-  const i = { v: o?.value ?? "", h: {}, value: () => i.v, set_value: (v) => { i.v = v; }, focus() {}, on: (n, f) => { i.h[n] = f; } };
+  const i = { v: o?.value ?? "", h: {}, value: () => i.v, set_value: (v) => { i.v = v; }, set_selected_range() {}, focus() {}, on: (n, f) => { i.h[n] = f; } };
   return i;
 } };
 // Il campo su più righe: il cursore è una posizione sola, set_auto_grow resta scritto.
@@ -25266,6 +25280,7 @@ const el = () => {
       else if (k === "bg") n.bg = a[0];
       else if (k === "on_click") n.clic = a[0];
       else if (k === "on_key_down") n.tasto = a[0];
+      else if (k === "on_action") n.azione = a[1];
       else if (k === "when") { if (a[0]) a[1](p); }
       else if (k === "child") { if (typeof a[0] === "string") n.testo += a[0]; else if (a[0]) n.figli.push(a[0]._); }
       else if (k === "children") for (const x of a[0]) if (x) n.figli.push(x._);
@@ -25287,7 +25302,7 @@ import { MenuSessione, MenuProgetto } from "./menusessione.js";
 import { SceltaSposta, SceltaSpostaTutto } from "./sposta.js";
 import { SceltaMacchina } from "./comuni.js";
 import { Azioni } from "./menu.js";
-const cx = { stop_propagation() { stato.fermi++; }, notify() {}, focus_handle: () => ({ focus() {} }), timer: { after() {} } };
+const cx = { stop_propagation() { stato.fermi++; }, notify() {}, bind_keys() {}, focus_handle: () => ({ focus() {} }), timer: { after() {} } };
 const piatto = (n) => [n, ...n.figli.flatMap(piatto)];
 const testo = (n) => piatto(n).map((x) => x.testo).filter(Boolean).join(" ");
 // Apre il menu, manda i tasti e dice che cosa è partito, la riga scelta e se il menu si è chiuso.
@@ -25298,7 +25313,7 @@ function giro(Classe, props, tasti) {
   for (const k of tasti) {
     const [key, tenuto] = k.split("!");
     if (key.startsWith("clic:")) piatto(m.render(cx)._).find((x) => x.id === key.slice(5)).clic({}, cx);
-    else m.render(cx)._.tasto({ key, is_held: tenuto === "" }, cx);
+    else { const r = m.render(cx)._; if (key === "escape" && r.azione) r.azione({}, cx); else r.tasto({ key, is_held: tenuto === "" }, cx); }
   }
   const righe = piatto(m.render(cx)._).filter((x) => x.bg === "SCELTA");
   return { mandati: stato.mandati, scelta: righe.map((x) => x.id), testo: righe.map(testo), chiusi: stato.chiusi, fermi: stato.fermi, campo: m.scelta?.id ?? null };
@@ -27114,23 +27129,13 @@ G.shared["arturo.casa.progetti"] = ["orto", "melo", "pero"].map((k) => ({ chiave
   let fuochi = 0;
   d.handle = { focus() { fuochi++; } };
   d.scroll = { scroll_to_item() {} };
-  // layout.select arriva dopo il primo disegno: il pannello si mostra lo stesso, al giro dopo
   d.render(cx); await passa(50);
-  attivo = "coda"; await passa(300);
-  out.mostra = [...G.fatti]; G.fatti = [];
-  let l = layout; await passa(10000);
-  out.inVista = layout - l;
-  attivo = "main"; await passa(1100);
-  out.nascondi = [...G.fatti]; G.fatti = [];
+  attivo = "main";
   out.codaNascosta = await minuto();
   d.at = 3; d.scrivo = { gesto: "nota" }; fuochi = 0;
   G.shared["arturo.coda.apri"] = G.ora; attivo = "coda";
   d.render(cx); await passa(50);
-  out.cmdJ = [d.at, d.scrivo, fuochi, ...G.fatti];
-  // un giro fermato a metà da QuickJS non lascia il pannello indietro per sempre
-  G.sveglie = []; await passa(5000); G.fatti = [];
-  d.render(cx); await passa(50); attivo = "main"; await passa(1100);
-  out.ripreso = [...G.fatti];
+  out.cmdJ = [d.at, d.scrivo, fuochi];
 }
 console.log(JSON.stringify(out));
 if (G.guasto) { console.error(G.guasto); process.exit(1); }
@@ -27167,14 +27172,8 @@ def hz410(repo: Path, casa: Path) -> str | None:
         return f"⌘T non riparte dal campo vuoto una volta sola: {d['cmdT']}, {d['ridisegno']}"
     if d["inCorso"] != ["orto", "melo"] or d["lotto"] != ["melo"] or d["rinomina"] != ["melograno"]:
         return f"la selezione non segue il lotto finito o la rinomina: {d['inCorso']}, {d['lotto']}, {d['rinomina']}"
-    if d["mostra"] != [["layout.show", "pannello"]] or d["nascondi"] != [["layout.hide", "pannello"]]:
-        return f"il pannello Da fare non segue il Direttore: {d['mostra']}, {d['nascondi']}"
-    if not 9 <= d["inVista"] <= 11:
-        return f"col Direttore in vista il layout si legge {d['inVista']} volte in dieci secondi, non una al secondo"
-    if d["cmdJ"] != [0, None, 1, ["layout.show", "pannello"]]:
+    if d["cmdJ"] != [0, None, 1]:
         return f"⌘J non riparte dalla prima riga: {d['cmdJ']}"
-    if d["ripreso"] != [["layout.hide", "pannello"]]:
-        return f"un giro interrotto lascia il pannello indietro per sempre: {d['ripreso']}"
     return None
 
 
@@ -28213,7 +28212,7 @@ def hz551(repo: Path, casa: Path) -> str | None:
 
 # Le eccezioni alla scala di misure.js: (file, testo della riga). Ognuna ha il suo perché nel codice e in DESIGN.md.
 FUORI_SCALA = [("casa.js", ".text_size(30)"), ("barra.js", ".text_size(17)"), ("testata.js", ".p(3).rounded(RAGGIO.controllo - 1)"),
-               ("guida.js", ".gap(5).p(7)"), ("guida.js", ".rounded(3)"), ("notaui.js", 'const VELO = "#05080c66";')]
+               ("guida.js", ".gap(5).p(7)"), ("guida.js", ".rounded(3)"), ("notaui.js", 'const VELO = "#05080c66";'), ("nodi.js", 'const SENZA_BORDO = "#00000000";')]
 
 
 def hz552(repo: Path, casa: Path) -> str | None:
@@ -33832,12 +33831,15 @@ c.apriNota(1, cx); c.campi[1].v = "i rami bassi"; c.campi[1].h.change({}, cx);
 out.nota = [esc(c, "checklist"), esc(c, "checklist")];
 // un clic fuori: con modal Herdr non chiude, e lo decide la lista; un doppio clic conta una volta, il tasto destro mai
 const { apriChecklist } = await import("./checklist.js");
-let modale = null;
-G.f.openOverlay = (o) => { modale = o.modal === true; return 1; };
+let modale = null, popup = false;
+G.f.openOverlay = (o) => { modale = o.modal === true; popup = o.kind === "popup"; return 1; };
 apriChecklist(sessione);
 let fermati = 0;
 const cxFuori = { ...cx, stop_propagation: () => { fermati++; } };
-const fuori = (c, piu = {}, id = "checklist") => { const f = trovaId(c.render(cx), id).__x.su.on_mouse_down_out; if (!modale) chiusi++; else f?.({ button: "left", click_count: 1, ...piu }, cxFuori); return chiusi; };
+const fuori = (c, piu = {}, id = "checklist") => { const f = trovaId(c.render(cx), id).__x.su.on_mouse_down_out, e = { button: "left", click_count: 1, ...piu }, gia = fermati;
+  // un menu: il clic passa prima dal mod, e se non lo ferma Herdr chiude
+  if (popup) { f?.(e, cxFuori); if (fermati === gia) chiusi++; } else if (!modale) chiusi++; else f?.(e, cxFuori);
+  return chiusi; };
 c = await lista();
 out.fuoriVuota = [fuori(c, { button: "right" }), fuori(c)];
 c = await lista();
@@ -33865,17 +33867,31 @@ const { NuovoProgetto } = await import("./nuovoui.js");
 const { apriCompito, apriSceltaMacchina, SceltaMacchina } = await import("./comuni.js");
 const { apriNuovoProgetto } = await import("./nuovoui.js");
 const { apriRinomina } = await import("./rinominaui.js");
+const { apriNuovo, Nuovo, apriMenu, Azioni } = await import("./menu.js");
+const { apriCambio, Cambio } = await import("./cambio.js");
+const { apriNomeReparto, NomeReparto } = await import("./repartomenu.js");
 const tre = {
   compito: ["compito", () => apriCompito(), () => new Compito(), (d) => d.input, "Pota il melo"],
   progetto: ["nuovo-progetto", () => apriNuovoProgetto(), () => new NuovoProgetto(), (d) => d.nome, "Melo"],
   rinomina: ["rinomina-progetto", () => apriRinomina("orto", "Orto"), () => new RinominaProgetto(), (d) => d.nome, "Orto grande"],
+  // quelli con un campo solo (#8101): in fondo le proprietà con cui li apre Volta
+  todo: ["nuovo", () => apriNuovo("orto", "Orto"), () => new Nuovo(), (d) => d.input, "Potare il melo", { progetto: "orto" }],
+  sessione: ["cambio", () => apriCambio(sessione, "nome"), () => new Cambio(), (d) => d.input, "Giro dei vasi", { sessione, cosa: "nome" }],
+  sposta: ["cambio", () => apriCambio(sessione, "progetto", ["melo"]), () => new Cambio(), (d) => d.input, "melo alto", { sessione, cosa: "progetto", noti: ["melo"] }],
+  reparto: ["nome-reparto", () => apriNomeReparto({ id: "campo", titolo: "Campo" }), () => new NomeReparto(), (d) => d.input, "Campo alto", { id: "campo", titolo: "Campo" }],
+  repartonuovo: ["nome-reparto", () => apriNomeReparto(), () => new NomeReparto(), (d) => d.input, "Officina", { id: null, titolo: "" }],
 };
+// il menu Altro di un todo (#8105): in fondo la voce che apre il campo
+const ramo = { id: 7, titolo: "Potare", chi: "tu", stato: "da fare", quando: "oggi", scadenza: "2027-01-10", centro: true, slug: "orto" };
+for (const [voce, testo] of [["nota", "I rami bassi"], ["scarta", "Il melo non c'è più"], ["ferma", "Le cesoie nuove"], ["titolo", "Potare i meli"], ["scadenza", "12/1/2027"]])
+  tre[`menu-${voce}`] = ["azioni", () => apriMenu(ramo, "orto"), () => new Azioni(), (d) => d.input, testo, { progetto: "orto", todo: ramo }, `m-${voce}`];
 const scritto = async (k, testo = tre[k][4]) => {
-  const [, apri, crea, campo] = tre[k];
+  const [, apri, crea, campo, , con, voce] = tre[k];
   modale = null; apri();
-  chiusi = 0; fermati = 0; G.f.props = () => ({ overlay: 1, chiave: "orto", titolo: "Orto" });
+  chiusi = 0; fermati = 0; G.f.props = () => ({ overlay: 1, ...(con ?? { chiave: "orto", titolo: "Orto" }) });
   const d = nasce(crea()); await passa(400);
-  if (testo) { campo(d).v = testo; campo(d).h.change({}, cx); }
+  if (voce) { trovaId(d.render(cx), voce).__x.su.on_click({}, cx); await passa(100); }
+  if (testo) { campo(d).v = testo; campo(d).h.change?.({}, cx); }
   return d;
 };
 const dice = (d, id) => testi(trovaId(d.render(cx), id)).find((x) => x.includes("un clic fuori chiude")) ?? null;
@@ -33886,7 +33902,10 @@ for (const k of Object.keys(tre)) {
   d = await scritto(k);
   const pieno = [dice(d, id), fuori(d, { button: "right" }, id), dice(d, id), fuori(d, {}, id), dice(d, id), fuori(d, { click_count: 2 }, id), fuori(d, {}, id), fermati];
   d = await scritto(k);
-  out[`fuori-${k}`] = [vuoto, pieno, [esc(d, id), fuori(d, {}, id)]];
+  const misto = [esc(d, id), fuori(d, {}, id)];
+  d = await scritto(k);
+  const prima = esc(d, id); tre[k][3](d).h.change?.({}, cx);   // una battuta ricomincia il conto
+  out[`fuori-${k}`] = [vuoto, pieno, misto, [prima, dice(d, id), esc(d, id)]];
 }
 // "Nasce su" sta sopra Nuova richiesta: un clic lì non è un clic fuori. Chiuso il selettore torna a contare; se apre il dialogo
 // che aggiunge una macchina, conta di nuovo quando si tocca Nuova richiesta
@@ -33894,7 +33913,7 @@ const sopra = async (come) => {
   d = await scritto("compito");
   apriSceltaMacchina();
   const s = new SceltaMacchina(); s.init({}, cx);
-  modale = true;
+  modale = true; popup = false;
   const passi = [fuori(d, {}, "compito"), dice(d, "compito")];
   if (come) s.aggiungi();
   await s.close?.(cx); chiusi = 0;
@@ -33932,10 +33951,18 @@ def hz742(repo: Path, casa: Path) -> str | None:
         "nuovo": ([0, "Un altro Esc o un clic fuori chiude senza rinominare.", 1], "con un nome nuovo il primo Esc chiude Rinomina, o non avvisa"),
         "sopra": ([[0, None, 0, True]] + [[0, None, 0, False, 0, True]] * 2 + [[0, None, 0, False, 1, False]], "un clic sul selettore della macchina, sopra Nuova richiesta, vale un clic fuori, o dopo non vale più"),
     }
-    for k, nome, fine in (("compito", "Nuova richiesta", "far partire la richiesta"), ("progetto", "Nuovo progetto", "creare il progetto"), ("rinomina", "Rinomina progetto", "rinominare")):
+    for k, nome, fine in (("compito", "Nuova richiesta", "far partire la richiesta"), ("progetto", "Nuovo progetto", "creare il progetto"), ("rinomina", "Rinomina progetto", "rinominare"),
+                          ("todo", "Aggiungi un todo", "aggiungere il todo"), ("sessione", "Rinomina la sessione", "rinominare"), ("sposta", "Sposta in un progetto", "spostare"),
+                          ("reparto", "Rinomina reparto", "rinominare"), ("repartonuovo", "Nuovo reparto", "creare il reparto")):
         dice = f"Un altro Esc o un clic fuori chiude senza {fine}."
-        attesi[f"fuori-{k}"] = ([[0, 1], [None, 0, None, 0, dice, 0, 1, 0], [0, 1]],
-                                f"{nome}: un clic fuori butta via il testo scritto, non avvisa, conta un doppio clic o il tasto destro, o a campo vuoto non chiude")
+        attesi[f"fuori-{k}"] = ([[0, 1], [None, 0, None, 0, dice, 0, 1, 0], [0, 1], [0, None, 0]],
+                                f"{nome}: Esc o un clic fuori butta via il testo scritto, non avvisa, conta un doppio clic o il tasto destro, o a campo vuoto non chiude")
+    # un menu senza niente di scritto lo chiude Herdr, anche col tasto destro; col testo scritto il tasto destro non fa niente
+    for k, fine in (("nota", "aggiungere la nota"), ("scarta", "scartare il todo"), ("ferma", "fermare il todo"), ("titolo", "rinominare"),
+                    ("scadenza", "cambiare la scadenza")):
+        dice = f"Un altro Esc o un clic fuori chiude senza {fine}."
+        attesi[f"fuori-menu-{k}"] = ([[1, 2], [None, 0, None, 0, dice, 0, 1, 4], [0, 1], [0, None, 0]],
+                                     f"menu Altro, {k}: Esc o un clic butta via il testo scritto, non avvisa, o senza testo il menu non si chiude")
     return "; ".join(f"{testo}: {d[k]}" for k, (atteso, testo) in attesi.items() if d[k] != atteso) or None
 
 
@@ -34179,7 +34206,7 @@ def hz746(repo: Path, casa: Path) -> str | None:
     return None if {k: d["item"].get(k) for k in atteso} == atteso else f"il todo dato al menu: {d['item']}"
 
 
-PROVA_NODI = r"""
+TESTA_NODI = r"""
 import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Casa } = await import("./casa.js");
 const L = await import("./linee-logica.js");
@@ -34202,17 +34229,21 @@ G.shared["arturo.casa.vista"] = "linee";
 G.shared["arturo.casa.larghezza"] = 1300;
 const c = new Casa(); c.init({}, cx); await passa(50);
 let fuoco = null; c.handle = { focus() { fuoco = "schermata"; } }; c.input.focus = () => { fuoco = "campo"; };
-const trova = (id) => trovaId(c.render(cx), id), vede = (id) => Boolean(trova(id)), premi = (id) => trova(id).__x.su.on_click({}, cx);
+const trova = (id) => trovaId(c.render(cx), id), vede = (id) => Boolean(trova(id)), premi = (id) => { const e = trova(id); if (!e) throw new Error(`manca ${id}`); return e.__x.su.on_click({}, cx); };
 const batti = (key) => trova("casa").__x.su.on_key_down({ key, modifiers: {} }, cx), invio = () => c.input.h.submit({}, cx);
-const nodi = () => trova("nodi-piano").__x.figli.filter((x) => String(x.__x.id).startsWith("no-")).map((x) => x.__x.id.slice(3));
+const nodi = () => (trova("nodi-piano")?.__x.figli ?? []).filter((x) => String(x.__x.id).startsWith("no-")).map((x) => x.__x.id.slice(3));
 const out = {};
-out.prima = [vede("nodi"), vede("linee"), vede("nodi-piano"), vede("casa-vista-linee")]; await passa(5);
+"""
+PROVA_NODI = TESTA_NODI + r"""out.prima = [vede("nodi"), vede("linee"), vede("nodi-piano"), vede("casa-vista-linee")]; await passa(5);
 // con ⌘+ la misura arriva in punti della finestra
 G.f.settings = () => ({ zoom: 2 }); trova("nodi-mappa").__x.su.on_size_change({ width: 2400, height: 1400 }, cx); G.f.settings = () => ({}); out.misura = G.shared["arturo.nodi.misura"];
 c.render(cx); await passa(50);
-out.nodi = nodi(); out.sintesi = testi(trova("nodi-sintesi")); out.reparti = c.linee.nodi.mappa.hub.map((h) => h.nome);
+out.nodi = nodi(); out.sintesi = testi(trova("nodi-sintesi")); out.reparti = c.linee.nodi.mappa().gruppi.map((g) => g.nome);
 out.nomi = [testi(trova("no-due-monti")), testi(trova("no-tettorosso"))];
-const posa = c.linee.nodi.mappa; await c.linee.leggi(cx); c.render(cx); await passa(50); out.ferma = c.linee.nodi.mappa === posa;
+// la posa è la stessa finché non cambia niente, torna uguale coi dati riletti, e si rifà con la larghezza
+const N = c.linee.nodi, scorse = []; N.scorri = { scroll_to_item: (i) => scorse.push(i) };
+const posa = N.mappa(), posti = JSON.stringify([...posa.posti]), ferma = N.mappa() === posa; await c.linee.leggi(cx); c.render(cx); await passa(50); out.ferma = [ferma, JSON.stringify([...N.mappa().posti]) === posti];
+G.shared["arturo.nodi.misura"] = "300x700"; out.stretta = [...new Set([...N.mappa().posti.values()].map((x) => x.x))]; G.shared["arturo.nodi.misura"] = "1200x700";
 premi("no-due-monti"); out.vicino = [c.linee.nodi.vicino(), vede("nodi-dettaglio"), vede("rami"), fuoco];
 out.carta = testi(trova("nodi-dettaglio"));
 premi("nodi-t-3"); out.subito = testi(trova("nodi-tappe")).at(-1); await passa(50); out.tappa = chiamate.splice(0);
@@ -34223,26 +34254,36 @@ batti("escape"); await passa(5); out.esc1 = [vede("rami"), c.linee.nodi.vicino()
 premi("no-due-monti"); out.secondo = [vede("rami")]; premi("rm-s-orto"); batti("escape"); await passa(5); out.secondo.push(c.linee.nodi.vicino());
 batti("escape"); out.esc2 = [c.linee.nodi.vicino(), vede("nodi-dettaglio"), G.fatti.length];
 c.at = 0; c.linee.nodi.mosso = false; invio(); out.cursore = [c.linee.nodi.mosso, c.linee.nodi.vicino()]; invio(); out.avvicinato = c.linee.nodi.vicino(); batti("escape");
-c.at = c.linee.elenco("").findIndex((x) => x.k === "tettorosso"); c.linee.nodi.mosso = true;
-const verso = (k) => { const da = posa.posti.get("tettorosso"), a = posa.posti.get(k); return a.y > da.y ? "down" : "up"; };
-batti(verso("porto-ombra")); out.freccia = c.linee.elenco("")[c.at].k !== "tettorosso";
+// le frecce: su e giù nella colonna, di lato la colonna accanto, e ai bordi il cursore resta dov'è
+const su = () => c.linee.elenco(c.filtro)[c.at].k, va = (...tasti) => tasti.map((t) => { batti(t); return su(); });
+c.at = c.linee.elenco("").findIndex((x) => x.k === "tettorosso"); N.mosso = true; scorse.length = 0;
+out.frecce = va("down", "right", "down", "right", "right", "left", "left", "down", "down", "up"); out.scorse = scorse.slice(0, 3);
+premi("no-due-monti"); batti("down"); out.scorreDettaglio = [N.vicino(), vede("nodi-dettaglio")]; batti("escape");
+c.filtro = "to"; c.at = c.linee.elenco("to").findIndex((x) => x.k === "tettorosso"); out.fraTrovati = [c.linee.elenco("to").map((x) => x.k), N.tasto("left"), va("up")]; c.filtro = "";
 c.filtro = "gufi"; c.at = 0; out.ricerca = c.linee.elenco(c.filtro).map((x) => x.k); invio(); out.cercato = c.linee.nodi.vicino();
 c.filtro = "guf"; out.cambiata = c.linee.nodi.vicino(); c.filtro = "zzz"; out.niente = testi(trova("nodi-sintesi"))[0]; c.filtro = "";
 premi("no-due-monti/orto"); out.sotto = testi(trova("nodi-dettaglio")).slice(0, 8); premi("nodi-piano"); out.vuoto = c.linee.nodi.vicino();
 trova("no-porto-ombra").__x.su.on_mouse_down({}, cx); out.menu = [aperti.at(-1)?.parte, aperti.at(-1)?.k];
 premi("casa-vista-linee"); out.linee = [vede("linee"), vede("nodi"), G.shared["arturo.casa.nodi"]];
-// 51 progetti e 27 sottoprogetti, coi nomi lunghi: nessun riquadro sopra un altro e nessuno fuori dalla mappa
+// 51 progetti e 27 sottoprogetti, coi nomi lunghi: nessuna riga sopra un'altra o sopra un titolo, e nessuna fuori dalla mappa
 const parole = ["Orto", "Festa dei lampioni", "Vasi", "La siepe bassa", "Mercato di Montefosco", "Porto", "Casa in collina", "Il muro al vento", "Semina", "Archivio delle stelle 1927"];
 const gruppi = ["Campi", "Mare", "Officina", "Vita e progetti personali", "Strumenti"], quanti = [18, 4, 11, 6, 12];
 const tanti = gruppi.flatMap((g, i) => Array.from({ length: quanti[i] }, (_, j) => p(`p${i}-${j}`, `${parole[(i * 3 + j) % 10]} ${j}`, g, { chiusi: sett((j * 37) % 90, j * 9),
   sotto: (i === 3 && j === 0 ? 13 : i === 4 && j < 7 ? 2 : 0) ? Array.from({ length: i === 3 ? 13 : 2 }, (_, n) => q(`s${i}-${j}-${n}`, `${parole[(j + n) % 10]} ${n}`)) : [] })));
 const k = L.leggiCentro(JSON.stringify({ ...dati, legami: [], reparti: [gruppi.slice(0, 3), gruppi.slice(3)], progetti: tanti })), tutti = M.nodiDi(k);
-out.quanti = [tanti.length, tutti.length]; out.urti = [];
-for (const [W, H] of [[1500, 800], [1250, 700], [1000, 640], [700, 600], [560, 600]]) {
-  const g = M.posa(tutti, M.repartiDi(k), W, H); let r = g.next(), giri = 0; while (!r.done) { giri++; r = g.next(); }
-  const l = [...r.value.posti.values()], copre = (a, b) => Math.min(a.x + a.b, b.x + b.b) - Math.max(a.x - a.a, b.x - b.a) > 0.5 && a.h + b.h - Math.abs(a.y - b.y) > 0.5;
-  out.urti.push([l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), l.filter((a) => a.x - a.a < -0.5 || a.x + a.b > W + 0.5 || a.y - a.h < -0.5 || a.y + a.h > r.value.H + 0.5).length, giri > 50]);
-}
+const v = M.vista(k, tutti, {});
+out.quanti = [tanti.length, v.nodi.length];
+// una riga sopra un'altra o sopra un titolo, una fuori, e i gruppi con le righe non attaccate nell'ordine di `nodi`
+const guasti = (nodi, g, W) => { const m = M.posa(nodi, g, W), l = [...m.posti.values()].map((a) => ({ ...a, h: M.RIGA })).concat(m.gruppi.map((a) => ({ ...a, h: 24 })));
+  const copre = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+  const fila = (nome) => { const suoi = nodi.filter((z) => z.gruppo === nome).map((z) => m.posti.get(z.k)); return suoi.every((a, i) => !i || (a.col === suoi[0].col && a.y === suoi[i - 1].y + M.RIGA)); };
+  return [l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), l.filter((a) => a.x < 0 || a.x + a.w > W || a.y < 0 || a.y + a.h > m.H).length, m.posti.size - nodi.length, g.filter((x) => !fila(x)).length]; };
+out.urti = [1500, 1250, 1013, 700, 480, 300].map((W) => guasti(v.nodi, v.gruppi, W));
+out.colonne = [1500, 1013, 700, 480, 300].map((W) => new Set([...M.posa(v.nodi, v.gruppi, W).posti.values()].map((a) => a.x)).size);
+// gruppi finti per misura: nell'ordine se così la mappa è già la più corta, altrimenti dove viene più corta
+const finti = (misure, W) => { const g = misure.map((_, i) => `g${i}`), nodi = misure.flatMap((n, i) => Array.from({ length: n }, (_, j) => ({ k: `${i}-${j}`, gruppo: g[i], padre: null }))), m = M.posa(nodi, g, W); return [m.gruppi.map((a) => Math.round(a.x / (a.w + 34))), m.H]; };
+out.inOrdine = [finti([1, 1, 9, 1], 700), finti([2, 2, 2, 2], 480)]; out.corta = finti([1, 10, 1], 480);
+out.molti = finti(Array.from({ length: 12 }, (_, i) => 3 + (i * 7) % 11), 1500)[0].length;
 console.log(JSON.stringify({ ...out, guasto: G.guasto ?? null }));
 process.exit(0);
 """
@@ -34255,21 +34296,179 @@ def hz747(repo: Path, casa: Path) -> str | None:
         return motivo
     attesi = {"guasto": None, "prima": [True, False, False, True], "misura": "1200x700", "nodi": ["due-monti", "due-monti/orto", "tettorosso", "porto-ombra", "scoglio"],
               "sintesi": ["Questa settimana si sono mossi 2 progetti su 4 e 1 sottoprogetto su 1.", "2 aspettano te: 1 fermo da più di un mese, 1 con qualcosa di scaduto."],
-              "reparti": ["Campi", "Mare", "Altrove"], "nomi": [["Due monti", "61 g"], ["Tettorosso", "92 g"]], "ferma": True, "vicino": ["due-monti", True, False, "campo"],
-              "carta": ["Due monti", "Apri", "Altro", "Tutta la mappa", "Dove finisce", "i meli danno frutti.", "Entro il 31 mag", "A che tappa è. Se è sbagliata, tocca quella giusta",
+              "reparti": ["Campi", "Mare", "Altrove"], "nomi": [["Due monti", "61 g"], ["Tettorosso", "92 g"]], "ferma": [True, True], "stretta": [0], "vicino": ["due-monti", True, False, "campo"],
+              "carta": ["Due monti", "Apri", "Altro", "Chiudi", "Dove finisce", "i meli danno frutti.", "Entro il 31 mag", "Si cita con Porto ombra", "A che tappa è. Se è sbagliata, tocca quella giusta",
                         "Idea", "Accordo", "Lavoro", "Uscita", "Chiusura", "È giusta", "Accordo finisce quando b.", "Manca: comprare la rete.", "Ultimo passo avanti, 1 nov", "piantati i primi."],
               "subito": "Confermata", "tappa": [["--tappa", "due-monti", "3"], ["--adesso"]], "riletta": "È giusta", "nonRiuscita": ["È giusta", 1, 0],
-              "dentro": [True, "Nodi"], "esc1": [False, "due-monti"], "secondo": [True, "due-monti/orto"], "esc2": [None, False, 0], "cursore": [True, None], "avvicinato": "due-monti", "freccia": True,
+              "dentro": [True, "Nodi"], "esc1": [False, "due-monti"], "secondo": [True, "due-monti/orto"], "esc2": [None, False, 0], "cursore": [True, None], "avvicinato": "due-monti",
+              "frecce": ["tettorosso", "porto-ombra", "porto-ombra", "scoglio", "scoglio", "porto-ombra", "due-monti", "due-monti/orto", "tettorosso", "due-monti/orto"], "scorse": [4, 5, 4],
+              "scorreDettaglio": ["due-monti/orto", True], "fraTrovati": [["due-monti/orto", "tettorosso", "porto-ombra"], False, ["due-monti/orto"]],
               "ricerca": ["due-monti/orto"], "cercato": "due-monti/orto", "cambiata": None, "niente": "Nessun progetto si chiama così.",
-              "sotto": ["Orto dei gufi", "Apri", "Altro", "Tutta la mappa", "Dentro Due monti", "Da fare", "Potare · 20 dic", "Ultimo passo"], "vuoto": None, "menu": ["menuprogetto", "porto-ombra"],
-              "linee": [True, False, True], "quanti": [51, 78], "urti": [[0, 0, True]] * 5}
+              "sotto": ["Orto dei gufi", "Apri", "Altro", "Chiudi", "Dentro Due monti", "Da fare", "Potare · 20 dic", "Ultimo passo"], "vuoto": None, "menu": ["menuprogetto", "porto-ombra"],
+              "linee": [True, False, True], "quanti": [51, 78], "urti": [[0, 0, 0, 0]] * 6, "colonne": [4, 4, 3, 2, 1],
+              "inOrdine": [[[0, 0, 1, 2], 242], [[0, 0, 1, 1], 176]], "corta": [[0, 1, 0], 264], "molti": 12}
     for k, v in attesi.items():
         if d.get(k) != v:
             return f"mappa Nodi, {k}: {d.get(k)}, atteso {v}"
     return None
 
 
-PROVE_PYTHON: dict = {"HZ747": hz747, "HZ746": hz746, "HZ745": hz745, "HZ744": hz744, "HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_TEMI = TESTA_NODI + r"""
+G.f.exec = async (_c, a) => { if (!a.join(" ").includes("dati.py")) return { code: 0, stdout: '"/claude"', stderr: "" }; chiamate.push(a.slice(1)); return { code: a[1] === "--tema" ? codice : 0, stdout: "", stderr: codice ? "no" : "" }; };
+G.shared["arturo.casa.larghezza"] = 1500;   // sotto i 1.400 i filtri stanno dietro un pulsante
+const N = c.linee.nodi, pronta = async () => { c.render(cx); await passa(50); }, tocca = async (id) => { premi(id); await pronta(); };
+const gruppi = () => N.mappa().gruppi.map((g) => g.nome), padre = (k) => N.nodi().find((z) => z.k === k)?.padre, accese = (id) => trova(id).__x.figli.map((x) => x.__x.id);
+await pronta(); trova("nodi-mappa").__x.su.on_size_change({ width: 1200, height: 700 }, cx); await pronta();
+// una config vecchia, senza temi: la mappa si divide per tipo e i temi non si vedono
+out.vecchia = [vede("nodi-d-tema"), vede("nodi-d-tipo"), vede("nodi-temi"), gruppi()];
+dati.temi = [["Frutta", "Scritti"], ["Barche"]];
+const [monti, rosso, porto] = dati.progetti; monti.tema = "Frutta"; monti.sotto[0].tema = "Scritti"; rosso.tema = "Frutta"; porto.tema = "Barche";
+await c.linee.leggi(cx); await pronta();
+out.tema = [gruppi(), padre("due-monti/orto"), N.nodi().find((z) => z.k === "due-monti").figli, N.tutti().find((z) => z.k === "due-monti").figli];
+out.comandi = [testi(trova("nodi-dividi")), testi(trova("nodi-mostra")), testi(trova("nodi-temi"))];
+await tocca("no-due-monti/orto"); out.dentro = testi(trova("nodi-dettaglio")).slice(4, 5); batti("escape");
+await tocca("nodi-d-tipo"); out.tipo = [gruppi(), padre("due-monti/orto")];
+await tocca("nodi-d-tappa"); out.tappa = gruppi();
+await tocca("nodi-d-passo"); out.passo = gruppi();
+await tocca("nodi-d-tema"); c.at = 3; N.scelto = "scoglio";
+await tocca("nodi-v-te"); out.te = [nodi(), c.at, N.vicino(), c.linee.elenco("").map((x) => x.k), testi(trova("nodi-mostra"))];
+await tocca("nodi-a-1"); out.insieme = nodi(); await tocca("nodi-a-0"); out.dueTemi = nodi(); await tocca("nodi-a-1"); out.tolto = nodi();
+out.resta = G.shared["arturo.nodi.filtri"];
+await tocca("nodi-v-fine"); out.fine = nodi(); await tocca("nodi-v-fermi"); out.fermi = nodi(); await tocca("nodi-v-mossi"); out.mossi = nodi();
+c.filtro = "ombra"; out.nascosto = testi(trova("nodi-sintesi")); c.filtro = "zzz"; out.assente = testi(trova("nodi-sintesi"))[0]; c.filtro = "";
+await tocca("nodi-v-te"); await tocca("nodi-a-0"); await tocca("nodi-a-2"); out.vuota = [testi(trova("nodi-vuota")), vede("nodi-piano")];
+// l'ordine dall'alto: resta con gli altri filtri, e togliere i filtri non lo cambia
+const aDestra = () => nodi().map((k) => testi(trova(`no-${k}`)).at(-1)); await tocca("nodi-d-tipo"); await tocca("nodi-v-tutti"); await tocca("nodi-a-tutti"); rosso.avanza = { ...monti.avanza, t: 1 }; await c.linee.leggi(cx); await pronta();
+out.perData = [nodi(), aDestra(), testi(trova("nodi-regola"))[0], testi(trova("nodi-ordine"))]; await tocca("nodi-o-tappa"); out.perTappa = [nodi(), aDestra(), testi(trova("nodi-regola"))[0]];
+rosso.avanza = null; await c.linee.leggi(cx); await tocca("nodi-d-tema"); await tocca("nodi-v-te"); await tocca("nodi-a-2");
+await tocca("nodi-azzera"); out.azzera = [nodi().length, G.shared["arturo.nodi.filtri"]];
+// il tema si corregge dal dettaglio: subito nel gruppo nuovo, e torna com'era se non si salva
+chiamate.length = 0; await tocca("no-tettorosso"); out.temi = accese("nodi-tema").length;
+premi("nodi-s-2"); out.subito = [N.nodi().find((z) => z.k === "tettorosso").gruppo, N.vicino()]; await passa(50); out.scritto = chiamate.splice(0);
+premi("nodi-s-0"); await passa(50); out.uguale = chiamate.length; await pronta();
+codice = 1; premi("nodi-s-1"); const durante = N.nodi().find((z) => z.k === "tettorosso").gruppo; await passa(50); out.nonRiuscito = [durante, N.nodi().find((z) => z.k === "tettorosso").gruppo, G.avvisi.length, N.temi.size]; codice = 0; chiamate.length = 0;
+batti("escape"); await tocca("no-due-monti/orto"); premi("nodi-s-2"); out.sottotema = N.nodi().find((z) => z.k === "due-monti/orto").gruppo; await passa(50); out.scrittoSotto = chiamate[0];
+batti("escape"); G.shared["arturo.casa.larghezza"] = 800; out.stretta = [vede("nodi-dividi"), testi(trova("nodi-riassunto"))]; premi("nodi-filtri"); out.aperta = [vede("nodi-dividi"), vede("nodi-temi")];
+// ogni divisione con ogni filtro e ogni ordine: nessuna riga sopra un'altra o sopra un titolo, nessuna fuori, e dentro i gruppi la sequenza promessa
+const parole = ["Orto", "Festa dei lampioni", "Vasi", "La siepe bassa", "Mercato di Montefosco", "Porto", "Casa in collina", "Il muro al vento", "Semina", "Archivio delle stelle 1927"];
+const tipi = ["Campi", "Mare", "Officina", "Vita e progetti personali", "Strumenti"], quanti = [18, 4, 11, 6, 12], nomiTemi = ["Frutta", "Scritti", "Barche", "Feste e mercati", "Case, muri e siepi", "Motori", "Conti di fine anno", "Viaggi"];
+const giorno = (n) => new Date(Date.UTC(2027, 0, 1) - n * 864e5).toISOString().slice(0, 10);
+const tanti = tipi.flatMap((g, i) => Array.from({ length: quanti[i] }, (_, j) => p(`p${i}-${j}`, `${parole[(i * 3 + j) % 10]} ${j}`, g, { chiusi: sett((j * 37) % 90, j * 9), ultimo: giorno((i + j * 13) % 110), scaduti: Number(j % 7 === 3), tema: nomiTemi[(i * 5 + j * 3) % 8],
+  avanza: i < 2 ? avanza(1 + (j % 5), j % 2 ? "tu" : "claude", giorno((j * 19) % 100)) : null, sotto: Array.from({ length: i === 3 && j === 0 ? 13 : i === 4 && j < 7 ? 2 : 0 }, (_, n) => q(`s${i}-${j}-${n}`, `${parole[(j + n) % 10]} ${n}`, { ultimo: giorno((n * 17) % 90), tema: nomiTemi[(j + n) % 8] })) })));
+const k = L.leggiCentro(JSON.stringify({ ...dati, legami: [], reparti: [tipi.slice(0, 3), tipi.slice(3)], temi: [nomiTemi.slice(0, 4), nomiTemi.slice(4)], progetti: tanti })), tutti = M.nodiDi(k), prima = JSON.stringify(tutti);
+const copre = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+// chi viene prima, scritto qui per conto suo: la tappa se si va per tappe (senza una fine in fondo), poi la data, poi il lavoro
+const dopo = (a, b, ordine) => { const t = (z) => z.p.avanza?.t ?? 9, x = [ordine === "tappa" ? t(a) - t(b) : 0, (b.quando ?? "") < (a.quando ?? "") ? -1 : Number((b.quando ?? "") > (a.quando ?? "")), b.lavoro - a.lavoro].find((n) => n); return x > 0; };
+const disordine = (l, ordine) => l.slice(1).filter((b, i) => dopo(l[i], b, ordine)).length;
+out.rotte = []; out.provate = 0;
+for (const W of [1500, 1013, 640]) for (const div of ["tema", "tipo", "tappa", "passo"]) for (const mostra of Object.keys(M.MOSTRA)) for (const temi of [[], nomiTemi.slice(0, 2)]) for (const ordine of ["passo", "tappa"]) {
+  const v = M.vista(k, tutti, { div, mostra, temi, ordine }), m = M.posa(v.nodi, v.gruppi, W), l = [...[...m.posti.values()].map((a) => ({ ...a, h: M.RIGA })), ...m.gruppi.map((a) => ({ ...a, h: 24 }))]; out.provate++;
+  const urti = l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), fuori = l.filter((a) => a.x < 0 || a.x + a.w > W || a.y < 0 || a.y + a.h > m.H).length;
+  const male = v.gruppi.reduce((n, g) => n + disordine(v.nodi.filter((z) => z.gruppo === g && !z.padre), ordine), 0) + v.nodi.reduce((n, z, i) => { const figli = v.nodi.slice(i + 1, i + 1 + z.figli.length); return n + (figli.every((f) => f.padre === z.k) ? 0 : 1) + disordine(figli, ordine); }, 0);
+  if (urti || fuori || male || m.posti.size !== v.nodi.length) out.rotte.push([W, div, mostra, temi.length, ordine, urti, fuori, male]);
+}
+out.intatti = JSON.stringify(tutti) === prima;
+out.righe = [M.righeDi(["Frutta", "Scritti"], 400), M.righeDi(nomiTemi, 300) > 2];
+console.log(JSON.stringify({ ...out, guasto: G.guasto ?? null }));
+process.exit(0);
+"""
+
+
+PROVA_PANNELLO_DAVANTI = r"""
+import { G, cx, passa } from "./finto.js";
+const { Testata } = await import("./testata.js");
+const { Barra } = await import("./barra.js");
+const { Laterale, chiamaScheda } = await import("./schedaui.js");
+const SID = "aaaa1111-orto";
+let attivo, nascosto, ritardo, letture;
+G.shared["arturo.capacita"] = { arturo: true };
+G.f.layout = () => { letture++; return { id: "r", children: [{ id: "lavoro", active: attivo, children: [{ id: "main" }, { id: "casa" }, { id: "coda" }] }, { id: "pannello", size: { px: 340 }, ...(nascosto ? { hidden: true } : {}) }] }; };
+// Herdr ridisegna la testata quando il layout cambia, e un comando arriva dopo il giro che lo chiede
+const t = new Testata();
+const disegna = () => t.render(cx);
+const cambia = (f) => { f(); disegna(); };
+G.f.run = (cmd, a) => { if (a?.id !== "pannello" || cmd === "layout.resize") return; G.fatti.push(cmd); cx.timer.after(ritardo, () => cambia(() => { nascosto = cmd === "layout.hide"; })); };
+const va = async (dove, ms = 300) => { cambia(() => { attivo = dove; }); await passa(ms); };
+const nuovo = (chiuso = false) => { attivo = "main"; nascosto = chiuso; ritardo = 20; letture = 0; G.fatti = []; G.sveglie = []; G.shared["arturo.pannello.davanti"] = undefined; t.chiesto = 0; t.messo = null; };
+// il pannello dopo ogni passo: "-" nascosto, "P" in vista
+const giro = async (chiuso, passi, ms) => { nuovo(chiuso); let s = ""; for (const p of passi) {
+  if (p === "mano") { cambia(() => { nascosto = !nascosto; }); await passa(300); } else await va(p, ms); s += nascosto ? "-" : "P"; } return s; };
+const out = {};
+out.progetti = await giro(false, ["casa", "main", "casa", "main"]);
+out.chiusoPrima = await giro(true, ["casa", "main"]);
+out.riaperto = await giro(false, ["casa", "mano", "main", "casa", "main"]);
+out.riapertoChiuso = await giro(true, ["casa", "mano", "main"]);
+out.direttore = [await giro(true, ["coda", "main"]), await giro(false, ["coda", "main"]), await giro(false, ["coda", "mano", "main"])];
+out.passaggi = [await giro(false, ["casa", "coda", "main"]), await giro(true, ["casa", "coda", "main"]), await giro(false, ["coda", "casa", "main"]), await giro(true, ["coda", "casa", "main"]),
+  await giro(true, ["coda", "casa", "coda", "casa", "main"])];
+// il comando arriva quando la persona è già andata via
+const fretta = async (chiuso, passi) => { nuovo(chiuso); ritardo = 120; for (const p of passi) await va(p, 30); await passa(600); return nascosto ? "-" : "P"; };
+out.fretta = [await fretta(false, ["casa", "main"]), await fretta(true, ["casa", "main"]), await fretta(false, ["casa", "coda", "main"]), await fretta(true, ["coda", "casa", "main"]), await fretta(true, ["coda", "main"])];
+// la finestra si chiude su Progetti e riapre sul terminale col pannello ancora nascosto
+nuovo(); await va("casa"); attivo = "main"; { const t2 = new Testata(); t2.render(cx); await passa(300); } out.riaperta = nascosto ? "-" : "P";
+// senza la CLI il Direttore non lo mostra
+G.shared["arturo.capacita"] = { arturo: false }; out.senza = await giro(true, ["coda", "main"]); G.shared["arturo.capacita"] = { arturo: true };
+// un giro fermato da QuickJS si rifà al disegno dopo
+nuovo(); cambia(() => { attivo = "casa"; }); G.sveglie = []; await passa(1100); disegna(); await passa(300); out.fermato = nascosto ? "-" : "P";
+// con Progetti davanti e fermo nessuno rilegge il layout
+letture = 0; await passa(60000); out.fermo = letture;
+// la barra non riporta il pannello sopra Progetti quando Arturo arriva
+nuovo(true); attivo = "casa"; { const b = Object.assign(Object.create(Barra.prototype), { senza: false, pannelloMio: true }); b.pannelloArturo(cx); out.barra = [[...G.fatti]]; attivo = "main"; b.pannelloArturo(cx); out.barra.push([...G.fatti]); }
+// una lista nuova: con Progetti davanti aspetta, poi si apre
+const file = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "tieni", nome: "Tieni" }],
+  righe: [{ nome: "uno" }, { nome: "due" }] });
+G.f.readTextFile = async (f) => (String(f).includes(SID) ? file : null);
+G.shared["arturo.volta.davanti"] = { chiave: "k", sessionId: SID };
+nuovo(true); attivo = "casa"; await chiamaScheda(); out.chiama = [[...G.fatti]]; attivo = "main"; await chiamaScheda(); out.chiama.push([...G.fatti]);
+nuovo(); await va("casa"); G.fatti = [];
+const l = new Laterale(); l.init({}, cx); await passa(5000);
+out.lista = [[...G.fatti], l.aperta()];
+await va("main", 5000); out.lista.push(nascosto ? "-" : "P", l.aperta());
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz749(repo: Path, casa: Path) -> str | None:
+    """Il pannello Da fare segue chi sta davanti: Progetti, il Direttore o il terminale (#8103)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_PANNELLO_DAVANTI)
+    if d is None:
+        return motivo
+    attesi = {"progetti": "-P-P", "chiusoPrima": "--", "riaperto": "-PP-P", "riapertoChiuso": "-PP", "direttore": ["P-", "PP", "P--"],
+              "passaggi": ["-PP", "-P-", "P-P", "P--", "P-P--"], "fretta": ["P", "-", "P", "-", "-"], "riaperta": "P", "senza": "--", "fermato": "-", "fermo": 0,
+              "barra": [[], ["layout.show"]], "chiama": [[], ["layout.show"]], "lista": [[], False, "P", True]}
+    for k, atteso in attesi.items():
+        if d[k] != atteso:
+            return f"il pannello Da fare, {k}: {d[k]} (atteso {atteso})"
+    return None
+
+
+def hz748(repo: Path, casa: Path) -> str | None:
+    """I temi e i filtri della mappa Nodi: divisioni, filtri insieme, tema corretto dal dettaglio, posa in ogni combinazione (#8102)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_TEMI)
+    if d is None:
+        return motivo
+    attesi = {"guasto": None, "vecchia": [False, True, False, ["Campi", "Mare", "Altrove"]], "tema": [["Frutta", "Scritti", "Barche", "Senza tema"], None, [], ["due-monti/orto"]],
+              "comandi": [["Tema", "Tipo", "Tappa", "Ultimo passo"], ["Tutti", "5", "Tocca a te", "2", "Mossi in settimana", "3", "Fermi da un mese", "2", "Con una fine", "1"],
+                          ["Tutti i temi", "Frutta", "2", "Scritti", "1", "Barche", "1"]],
+              "dentro": ["Dentro Due monti"], "tipo": [["Campi", "Mare", "Altrove"], "due-monti"], "tappa": ["Accordo", "Sempre aperti"], "passo": ["Questa settimana", "Fermi da due mesi"],
+              "te": [["due-monti", "due-monti/orto"], 0, None, ["due-monti", "due-monti/orto"], ["Tutti", "5", "Tocca a te", "2", "Mossi in settimana", "3", "Fermi da un mese", "2", "Con una fine", "1"]],
+              "insieme": ["due-monti/orto"], "dueTemi": ["due-monti", "due-monti/orto"], "tolto": ["due-monti"], "resta": {"div": "tema", "mostra": "te", "temi": ["Frutta"]},
+              "fine": ["due-monti"], "fermi": ["due-monti", "tettorosso"], "mossi": [], "nascosto": ["C'è, ma i filtri lo nascondono.", "Togli i filtri"], "assente": "Nessun progetto si chiama così.",
+              "vuota": [["Nessun progetto con questi filtri.", "Togli i filtri"], False], "azzera": [5, {"div": "tema", "mostra": "tutti", "temi": [], "ordine": "tappa"}],
+              "perData": [["due-monti", "due-monti/orto", "tettorosso", "porto-ombra", "scoglio"], ["61 g", "1 g", "61 g", "1 g", "1 g"], "In cima chi si è mosso per ultimo", ["Il più recente", "La tappa, da Idea a Chiusura"]],
+              "perTappa": [["tettorosso", "due-monti", "due-monti/orto", "porto-ombra", "scoglio"], ["Idea", "Accordo", "", "", ""], "Le tappe in fila, in fondo i lavori sempre aperti"],
+              "temi": 2, "subito": ["Barche", "tettorosso"], "scritto": [["--tema", "tettorosso", "Barche"], ["--adesso"]], "uguale": 0, "nonRiuscito": ["Scritti", "Frutta", 1, 0],
+              "sottotema": "Barche", "scrittoSotto": ["--tema", "due-monti/orto", "Barche"], "stretta": [False, ["Divisa per tema · Tutti · tutti i temi"]], "aperta": [True, True],
+              "rotte": [], "provate": 240, "intatti": True, "righe": [1, True]}
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"temi e filtri della mappa, {k}: {d.get(k)}, atteso {v}"
+    return None
+
+
+PROVE_PYTHON: dict = {"HZ749": hz749, "HZ748": hz748, "HZ747": hz747, "HZ746": hz746, "HZ745": hz745, "HZ744": hz744, "HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -34371,7 +34570,7 @@ VELENI = [
     ("HZ735", "shared/volta/mods/arturo/todo.js", 'Date.now() - n.quando < NUOVO_MS', 'n.quando'),
     ("HZ735", "shared/volta/mods/arturo/todo.js", '.filter((g) => g.tipo !== "fermo")', ''),
     ("HZ728", "shared/volta/mods/arturo/menu.js", "if (r.codice === GEMELLO && gemello)", "if (false)"),
-    ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; cx.notify(); }", "cx.notify()"),
+    ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; this.esci = false; cx.notify(); }", "{ this.esci = false; cx.notify(); }"),
     ("HZ728", "shared/volta/mods/arturo/azioni.js", '/simile[^"]*"(.+)"/i.exec(errore) ?? ', ""),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", " && !v.cambiato ? ` (todo", " ? ` (todo"),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", "ora - r.quando < PARTITA_VALE", "true"),
@@ -34592,9 +34791,6 @@ VELENI = [
     ("HZ410", "shared/volta/mods/arturo/casa.js", "    this.guarda(cx);\n", ""),
     ("HZ410", "shared/volta/mods/arturo/casa.js", "    cx.timer.after(0, (cx) => this.segui(cx));\n", "    this.segui({ ...cx, notify() {} });\n"),
     ("HZ410", "shared/volta/mods/arturo/casa.js", 'lt?.quando, lt?.stato, rn?.quando]', 'lt?.quando, rn?.quando]'),
-    ("HZ410", "shared/volta/mods/arturo/coda.js", "      if (mio.senza > 2) { this.giro = null; return; }\n", ""),
-    ("HZ410", "shared/volta/mods/arturo/coda.js", "mio.senza > 2", "mio.senza > 0"),
-    ("HZ410", "shared/volta/mods/arturo/coda.js", "    if (this.giro && Date.now() - this.giro.ora < 3 * GIRO_PANNELLO_MS) return;\n", "    if (this.giro) return;\n"),
     ("HZ358", "shared/volta/mods/arturo/aggancio.js", '  return (lettaDa ?? 0) > n.vista ? "rilancia" : "aspetta";\n', '  return "rilancia";\n'),
     ("HZ358", "shared/volta/mods/arturo/aggancio.js", "uscite[uscite.length - 1][1] === id && shellIntatta(schermo);", "uscite[uscite.length - 1][1] === id;"),
     ("HZ358", "shared/volta/mods/arturo/aggancio.js", "/^\\s*Session ([\\w-]+) has exited(?:\\.|\\s+[—–-])/gm", "/^\\s*Session ([\\w-]+) has exited\\./gm"),
@@ -34699,6 +34895,23 @@ VELENI = [
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'return v_flex().id("checklist").on_mouse_down_out((e, cx) => this.fuori(e, cx))', 'return v_flex().id("checklist")'),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', '    cx.bind_keys(TASTI);\n', ''),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'if (cambiato && !this.esci && !this.corso)', 'if (false)'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'el.key_context(CONTESTO_CAMPO).on_action', 'el.on_action'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'if (scritto() && !d.esci)', 'if (false)'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '    if (clicFuori(e)) annulla(cx);\n', '    annulla(cx);\n'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', 'kind: "dialog", width: 520, modal: true });', 'kind: "dialog", width: 520 });'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', '    this.handle = cx.focus_handle();\n    cx.bind_keys(TASTI_CAMPO);\n', '    this.handle = cx.focus_handle();\n'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', '    cx.bind_keys(TASTI_CAMPO);   // Esc', '    // Esc'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', 'this.input.on("change", (_e, cx) => { this.esci = false; cx.notify(); });', ''),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', ' !== (this.scelta.chiede.valore ?? "")', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '    if (menu) { if (!scritto()) return; cx.stop_propagation(); }\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'if (!scritto()) return; cx.stop_propagation();', 'cx.stop_propagation();'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', 'this.gemello = null; this.esci = false; cx.notify();', 'this.gemello = null; cx.notify();'),
+    ('HZ742', 'shared/volta/mods/arturo/cambio.js', 'width: 480, modal: true });', 'width: 480 });'),
+    ('HZ742', 'shared/volta/mods/arturo/cambio.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/cambio.js', 'this.scritto = true; this.esci = false;', 'this.scritto = true;'),
+    ('HZ742', 'shared/volta/mods/arturo/repartomenu.js', 'width: 440, modal: true });', 'width: 440 });'),
+    ('HZ742', 'shared/volta/mods/arturo/repartomenu.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/repartomenu.js', '{ this.esci = false; cx.notify(); });', 'cx.notify());'),
     ('HZ743', 'shared/volta/mods/arturo/sessioni.js', ' && !COMUNI.has(w)', ''),
     ('HZ743', 'shared/volta/mods/arturo/sessioni.js', '(w.length <= 2 && !COMUNI.has(w) ? w.toUpperCase() : w)', 'w'),
     ('HZ743', 'shared/volta/mods/arturo/dati.js', 'return daSlug(s) || "Senza nome";', 'return s || "Senza nome";'),
@@ -34829,7 +35042,7 @@ VELENI = [
     ('HZ345', 'shared/volta/mods/arturo/menusessione.js', 'voci: this.voci, at: this.at,', 'voci: [], at: this.at,'),
     ('HZ345', 'shared/volta/mods/arturo/sposta.js', '    const attive = no ? [] : voci;', '    const attive = voci;'),
     ('HZ345', 'shared/volta/mods/arturo/sposta.js', 'macchine.filter(({ m, c }) => c.n > 0 && !m.giu).map', 'macchine.map'),
-    ('HZ345', 'shared/volta/mods/arturo/menu.js', '        if (this.scelta && e.key !== "escape") return;\n', ''),
+    ('HZ345', 'shared/volta/mods/arturo/menu.js', '        if (this.scelta) return;\n', ''),
     ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'dal + dormiti, Date.now(), nomeMacchina(macchina)', 'dal, Date.now(), nomeMacchina(macchina)'),
     ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'let dormiti = Number(v.dormiti) || 0,', 'let dormiti = 0,'),
     ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '    elif mod and not mod.get("vuoto"):\n', '    elif False:\n'),
@@ -35050,9 +35263,6 @@ VELENI = [
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', 'export const invioApre = (c) => Boolean(c) && c.tipo !== "permesso";', 'export const invioApre = (c) => Boolean(c);'),
     ('HZ212', 'shared/volta/mods/arturo/coda-logica.js', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\\s*\\(F\\d+\\)/g, "").trim();', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).trim();'),
     ('HZ212', 'shared/volta/mods/arturo/coda-logica.js', '  const chiedePermesso = /permission/i.test(String(s?.aspetta ?? ""));', '  const chiedePermesso = false;'),
-    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (!ora && era) return { fai: mio && !nascosto ? "layout.hide" : null, mio: false };', '  if (!ora && era) return { fai: "layout.hide", mio: false };'),
-    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (ora && !era) return nascosto && arturo ? { fai: "layout.show", mio: true } : { fai: null, mio: false };', '  if (ora && !era) return { fai: "layout.show", mio: true };'),
-    ('HZ212', 'shared/volta/mods/arturo/coda.js', '    if (d.fai) run(d.fai, { id: "pannello" });', ''),
     ('HZ212', 'shared/volta/mods/arturo/testata.js', '    const progetto = direttore ? "Direttore" : s ?', '    const progetto = s ?'),
     ("HZ208", "shared/volta/mods/arturo/sessioni.js", 'compito.replace(/^[\\s,;:.·|—–-]+/, "");', 'compito;'),
     ('HZ203', 'shared/volta/mods/arturo/coda-logica.js', '  if (r.vecchia) return "nonrispondono";', ''),
@@ -35568,6 +35778,9 @@ VELENI = [
     ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        for campo in ("nome", "titolo", "primo"):', '        for campo in ("nome", "titolo"):'),
     ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not isinstance(s, dict) or s.get("chiusa"):\n            continue\n        for campo', '        if not isinstance(s, dict):\n            continue\n        for campo'),
     ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', 'r"(?<![\\w&])#(\\d{1,7})\\b"', 'r"#(\\d)"'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '            suoi.update(int(n) for n in NUMERO_NEL_NOME.findall(s["nome"]))', '            pass'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not s.get("primo"):', '        if False:'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not s.get("primo"):', '        if True:'),
     ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '                "primo": s.get("primo")[:400] if isinstance(s.get("primo"), str) else "",\n', ''),
     ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '        if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):\n            continue\n        tx = testo(c or "")', '        tx = testo(c or "")'),
     ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', 'd.get("type") != "user" or d.get("isMeta"):', 'd.get("type") != "user":'),
@@ -36869,7 +37082,7 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/cambio.js", '    run(comandoCambio(this.s, this.cosa, valore));\n    this.chiudi();', '    this.chiudi();\n    run(comandoCambio(this.s, this.cosa, valore));'),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", '    if (this.cosa === "progetto" && !valore) return;\n', ''),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", '    this.input.on("submit", () => this.conferma());\n', ''),
-    ("HZ59", "shared/volta/mods/arturo/cambio.js", 'kind: "dialog", width: 480 });', 'kind: "popup", width: 480 });'),
+    ("HZ59", "shared/volta/mods/arturo/cambio.js", 'kind: "dialog", width: 480, modal: true });', 'kind: "popup", width: 480, modal: true });'),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", 'const valore = this.cosa === "nome" ? titolo(this.s) : String(this.s.progetto ?? "");', 'const valore = "";'),
     ("HZ59", "shared/volta/mods/arturo/cambio.js", 'progetto: { titolo: "Sposta in un progetto",', 'progetto: { titolo: "Cambia progetto",'),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", "    const k = progettoNuovo(chiaveProgetto(p));\n", "    const k = progettoNuovo(p);\n"),
@@ -37253,15 +37466,48 @@ VELENI += [  # dialoghi
 ]
 
 VELENI += [  # python
+    ('HZ749', 'shared/volta/mods/arturo/tessere.js', "const suo = prima ?? nascosto;", "const suo = nascosto;"),
+    ('HZ749', 'shared/volta/mods/arturo/tessere.js', "const va = ora === CASA ? true : ora", "const va = ora"),
+    ('HZ749', 'shared/volta/mods/arturo/tessere.js', "ora === CODA && arturo ? false", "ora === CODA ? false"),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "    this.seguiDavanti(cx);\n", ""),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "this.messo ? this.messo.nascosto : Boolean(p.hidden), conArturo", "Boolean(p.hidden), conArturo"),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "|| Date.now() - (this.chiesto ?? 0) < PANNELLO_MS) return;", "|| this.chiesto) return;"),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "    run(fai, { id: \"pannello\" });\n", ""),
+    ('HZ749', 'shared/volta/mods/arturo/barra.js', " || (con && davantiDi(lay) === CASA)) return;", ") return;"),
+    ('HZ749', 'shared/volta/mods/arturo/schedaui.js', "if (!sid || davantiDi(layout()) ||", "if (!sid || codaMostrata(layout()) ||"),
+    ('HZ749', 'shared/volta/mods/arturo/schedaui.js', "if (this.leggo || (!this.piena && coperto(layout()))) return;", "if (this.leggo) return;"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "if (padre?.gruppo === z.gruppo)", "if (z.padre)"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "!z.padre).sort(prima).flatMap(", "!z.padre).flatMap("),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "qui.get(k)).sort(prima);", "qui.get(k));"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "tappaDi(a) - tappaDi(b)) || recente(a, b)", "tappaDi(a) - tappaDi(b))"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', 'ordine === "tappa" && centro?.tappe?.length ? ordine : "passo"', '"passo"'),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "MOSTRA[mostra].si(z, centro.oggi) && (!temi.length || temi.includes(temaDi(z)))", "(mostra !== \"tutti\" ? MOSTRA[mostra].si(z, centro.oggi) : !temi.length || temi.includes(temaDi(z)))"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', '(div !== "tema" || ci.length) ? div : ci.length ? "tema" : "tipo"', 'true ? div : "tema"'),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "this.carta(t, centro, this.tutti()", "this.carta(t, centro, nodi"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "    this.linee.casa.at = 0;\n", ""),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', " || this.vista.segno !== segno)", ")"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "ORDINI[c.ordine].regola", "ORDINI.passo.regola"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "sotto: p.sotto.map(tema)", "sotto: p.sotto"),
+    ('HZ748', 'shared/volta/mods/arturo/nodi.js', "nascosti = niente && c.filtrata", "nascosti = false && c.filtrata"),
+    ('HZ748', 'shared/volta/mods/arturo/nodifiltri.js', "[...c.scelti, x.k]", "[x.k]"),
+    ('HZ748', 'shared/volta/mods/arturo/operazioni.js', 'sceltaCentro("tema", k, tema)', 'sceltaCentro("tappa", k, tema)'),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', 'return shared("arturo.casa.nodi") ? shared("arturo.casa.vista") : "nodi";', 'return shared("arturo.casa.vista");'),
-    ('HZ747', 'shared/volta/mods/arturo/casa.js', ' + this.linee.nodi.segno()', ''),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', " || this.posata.W !== W)", ")"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', "this.scorri.scroll_to_item(i + 1);", "this.scorri.scroll_to_item(i);"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', "if (k !== null) this.avvicina(poi);", "if (false) ;"),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "m.width / scala()", "m.width"),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "    if (k === this.vicino()) return this.linee.entra(k, cx);\n", ""),
     ('HZ747', 'shared/volta/mods/arturo/nodi.js', "this.filtroVisto === this.linee.casa.filtro && ", ""),
-    ('HZ747', 'shared/volta/mods/arturo/nodi.js', "if (this.tappe.get(k) === detta) this.tappe.delete(k);", ""),
+    ('HZ747', 'shared/volta/mods/arturo/nodi.js', "if (dette.get(k) === detta) dette.delete(k);", ""),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', "      this.nodi.riletto();\n", ""),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', "if (this.nodi.attiva()) this.nodi.avvicina(k);", ""),
-    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "if (!m.urti) break;", "break;"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "  metti(0, (i) => (i ? [qui[i - 1] + 1, qui[i - 1]].filter((j) => j < n) : [0]));\n", ""),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "  metti(0, () => [...alte.keys()].filter((j) => alte.indexOf(alte[j]) === j));", ""),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "Math.floor((W - FRA * (n - 1)) / n)", "Math.floor(W / n)"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "y: da + j * RIGA, w", "y: da + j * (RIGA - 2), w"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "n.col === q.col && (n.y - q.y) * passo > 0", "(n.y - q.y) * passo > 0"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "Math.abs(n.col - q.col) * 1e5 : 0", "0 : 0"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "...citati(centro, p)],\n      tappa", "],\n      tappa"),
     ('HZ746', 'shared/volta/mods/arturo/rami.js', "x.titolo))) this.via.delete(x.id);", "x.titolo))) ;"),
     ('HZ746', 'shared/volta/mods/arturo/linee.js', "      this.rami.riletto();\n", ""),
     ('HZ746', 'shared/volta/mods/arturo/casa.js', ' + this.linee.segno()', ''),

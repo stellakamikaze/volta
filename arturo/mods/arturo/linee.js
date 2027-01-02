@@ -38,7 +38,6 @@ export class Linee {
     this.visto = this.segno();
     this.scorri = ScrollHandle.new();
     this.aperti = new Set();   // i progetti coi sottoprogetti in vista
-    this.letture = 0;          // quante volte i dati sono stati letti: la mappa Nodi si rifà quando cambia
     this.rami = new Rami(this);
     this.nodi = new Nodi(this);
   }
@@ -63,7 +62,6 @@ export class Linee {
 
   // Dopo un comando i dati si rifanno subito: durano tre secondi, e intanto la riga toccata è spenta (rami.js).
   segui(cx) {
-    this.nodi.segui(cx);
     const s = this.segno();
     if (s === this.visto) return;
     const scritto = s.split("|")[0] !== this.visto.split("|")[0];
@@ -93,7 +91,6 @@ export class Linee {
         // un progetto può cambiare ritmo, e quindi posto: il cursore resta sul suo
         const k = this.centro && this.elenco(this.casa.filtro)[this.casa.at]?.k;
         this.centro = d;
-        this.letture += 1;
         this.errore = false;
         const at = k ? this.elenco(this.casa.filtro).findIndex((p) => p.k === k) : -1;
         if (at >= 0) this.casa.at = at;

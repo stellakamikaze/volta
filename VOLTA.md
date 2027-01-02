@@ -397,7 +397,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il conto per gruppo, le macchine e a destra l'interruttore dei permessi, che dice chi decide adesso e quanti
   Arturo ne ha approvati oggi (#6973, 25/12/2026; Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
   pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
-  torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
+  torna com'era all'uscita; con la schermata Progetti davanti si nasconde, e all'uscita torna (`pannelloDavanti` di `tessere.js`,
+  chiamato dalla testata a ogni cambio del layout, 2/1/2027, #8103). Davanti a un
   progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
   se la sessione davanti ha una lista (`ripartenza`, da /inizio o dal report di /monitor) con voci che il progetto non
   mostra, stanno in testa in un gruppo che si piega (`lista.js`, `listaui.js`). Manda porta alla sessione i
@@ -481,13 +482,20 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   già sull'anteprima, `arturo.menuprogetto-<slug>` apre il menu del tasto destro di un progetto della colonna
   e `arturo.menutessera-<slug>` quello di una tessera di ⌘T. Mai `uniscivai` in una prova sui dati veri. Il
   comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `progetti-logica.js`. Banchi HZ177, HZ178 e HZ192.
-- La mappa Nodi (2/1/2027, #8097, da rivedere il 1/2/2027): nell'interruttore Tessere | Nodi | Linee è la prima vista del centro, e chi aveva
-  lasciato le Linee trova lei finché non sceglie (`arturo.casa.nodi`). Da fuori `herdr-app do arturo.casa-nodi`. Reparto al centro, progetti
-  attorno, sottoprogetti legati al loro; il colore è da quanti giorni non c'è un passo, la grandezza il lavoro, il bordo arancio dice che tocca
-  alla persona. Il primo clic o Invio avvicina la famiglia e apre il dettaglio, dove si conferma o si corregge la tappa (`dati.py --tappa`); il
-  secondo apre i Rami; Esc torna indietro di un passo. I calcoli stanno in `nodi-logica.js`, il disegno in `nodi.js`. La posa è un generatore che
-  gira in `cx.spawn` e cede il turno, perché Volta ferma un disegno oltre 50 ms; si rifà solo se cambiano misura, nomi o raggi. Le larghezze
-  dei nomi vengono da una tabella, il kit non misura un testo: un carattere nuovo dell'interfaccia la vuole rifatta. Banco HZ747, scenario S28.
+- La mappa Nodi (2/1/2027, #8097, in colonne dal #8103, da rivedere il 1/2/2027): nell'interruttore Tessere | Nodi | Linee è la prima vista del
+  centro, e chi aveva lasciato le Linee trova lei finché non sceglie (`arturo.casa.nodi`). Da fuori `herdr-app do arturo.casa-nodi`. I gruppi
+  stanno in colonne, al più quattro, e in ognuno i progetti vanno dall'alto in basso lungo un tronco, coi sottoprogetti rientrati sotto il loro.
+  "Dall'alto" dice la sequenza: il più recente (partenza) o la tappa, coi lavori sempre aperti in fondo; a destra del nome ci sono i giorni o la
+  tappa. Il colore del cerchio è da quanti giorni non c'è un passo, la grandezza il lavoro, il bordo arancio dice che tocca alla persona. Il primo
+  clic o Invio apre il dettaglio sotto la mappa, che resta com'è e scorre: lì si conferma o si corregge la tappa (`dati.py --tappa`); il secondo
+  apre i Rami; Esc torna indietro di un passo. I calcoli stanno in `nodi-logica.js`, il disegno in `nodi.js`. La posa si fa dentro il disegno, che
+  Volta ferma oltre 50 ms: un gruppo resta nell'ordine finché la mappa non si allunga, e `PASSI_MAX` mette un tetto ai tentativi. Le larghezze dei
+  nomi vengono da una tabella, il kit non misura un testo: un carattere nuovo dell'interfaccia la vuole rifatta. Sopra la mappa stanno i filtri
+  (#8102): "Dividi per" tema, tipo, tappa o ultimo passo, "Mostra" e uno o più temi; si combinano, restano alla riapertura (`arturo.nodi.filtri`)
+  e sotto i 1.400 punti stanno dietro un pulsante, tranne l'ordine (`nodifiltri.js`). I temi e chi sta dove vengono da `dati.py`, mai dal
+  repository; nel dettaglio il tema si corregge (`dati.py --tema`). Un sottoprogetto in un altro gruppo sta lì come un progetto: `vista` lavora su
+  copie, il dettaglio sul nodo di partenza. Il MacBook ha circa 1.013 punti per la mappa: una modifica alla posa si guarda anche a quella misura.
+  Banchi HZ747 e HZ748, scenario S28.
 - La vista Linee (1/1/2027, #8087, da rivedere il 1/2/2027): terza voce dell'interruttore accanto al titolo Progetti; da fuori
   `herdr-app do arturo.casa-linee` e `arturo.casa-tessere` aprono la schermata già su quella vista. Una riga per
   progetto: il lavoro delle ultime 14 settimane è una linea più o meno spessa, a destra di oggi ci sono tappe o scadenze, e le righe sono
@@ -823,6 +831,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ256). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
+- Un task tenuto da una sessione viva non riceve un lead, anche mentre la sessione ruota (2/1/2027, #8090). Fra il
+  `/clear` e il nuovo `/inizio` la sonda dà titolo e primo messaggio vuoti: `task_tenuti` di `volta_capo.py` legge
+  allora il numero fra trattini nel nome (`x-8087-centro-di`) e i task che la sessione teneva al giro prima, scritti
+  per id in `tenuti` di `capo-lead.json` (dopo `/clear` cambia il sessionId, l'id del lavoro no). Banco HZ225.
 
 ### Chi scrive quale file (25/12/2026, #7026)
 

@@ -88,7 +88,7 @@ export class Casa {
   // tocca durante un disegno: i segni nuovi si seguono in un giro a parte, subito dopo.
   guarda(cx) {
     const lt = shared("arturo.lotto"), rn = shared("arturo.rinomina.fatto");
-    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|") + this.linee.segno() + this.linee.nodi.segno();
+    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|") + this.linee.segno();
     if (segni === this.segni) return;
     this.segni = segni;
     cx.timer.after(0, (cx) => this.segui(cx));

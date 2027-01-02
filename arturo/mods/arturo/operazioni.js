@@ -102,12 +102,16 @@ export async function nomeCentro(k, titolo) {
 }
 
 // La tappa di un progetto con una fine, toccata nella mappa Nodi (#8097): la tiene lo stesso script.
-export async function tappaCentro(k, n) {
+export const tappaCentro = (k, n) => sceltaCentro("tappa", k, String(n));
+// Il tema di un progetto o di un sottoprogetto, toccato nello stesso dettaglio (#8102).
+export const temaCentro = (k, tema) => sceltaCentro("tema", k, tema);
+
+async function sceltaCentro(cosa, k, valore) {
   try {
-    const r = await exec((await config()).python, [`${await casaClaude()}/pm/progetti/centro/dati.py`, "--tappa", k, String(n)], { timeout: RINOMINA_MS });
+    const r = await exec((await config()).python, [`${await casaClaude()}/pm/progetti/centro/dati.py`, `--${cosa}`, k, valore], { timeout: RINOMINA_MS });
     if (r.code === 0) return { ok: true };
-    annota("tappa nella vista", prima(r.stderr) || `uscita ${r.code}`);
-  } catch (e) { annota("tappa nella vista", e); }
+    annota(`${cosa} nella vista`, prima(r.stderr) || `uscita ${r.code}`);
+  } catch (e) { annota(`${cosa} nella vista`, e); }
   return { ok: false, testo: "Riprova fra poco." };
 }
 

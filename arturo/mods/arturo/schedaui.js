@@ -34,7 +34,7 @@ import { apriFile } from "./dati.js";
 import { Todo } from "./todo.js";
 import { ICONA, pericolo, pulsanteIcona } from "./comuni.js";
 import { comandoRiga, toccoDoppio, GIUDICE_TOCCO_MS } from "./coda-logica.js";
-import { codaMostrata, nodoLayout } from "./tessere.js";
+import { CASA, codaMostrata, davantiDi, nodoLayout } from "./tessere.js";
 import { tettoDi } from "./tetti.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { leggiListe, chiaveScheda, segnoLista, mostra, valori, numero, clic, suCasella, spiega, spiegata, righePerche, segna, proposte, daAccettare, peso, conti, messaggio, annota, quanteNote, lascito, eredita, TESTO_SCHEDA_MAX } from "./scheda.js";
@@ -77,14 +77,17 @@ const maiVista = (sid, d) => { const a = aperteDi(sid); return !a.viste.includes
 
 // Se la finestra si apre col pannello chiuso Laterale non nasce e non vede arrivare una scheda
 // (21/12/2026, la prima scheda vera). Lo guarda la barra, che resta viva: mostra il pannello per una lista mai vista, e
-// Laterale la apre. Un pannello richiuso dopo resta chiuso, perché la lista è già in arturo.scheda.aperte.
+// Laterale la apre. Con Progetti davanti aspetta l'uscita (#8103). Un pannello richiuso dopo resta chiuso, perché la lista è già in arturo.scheda.aperte.
 export async function chiamaScheda() {
   const sid = buonSid(shared("arturo.volta.davanti"));
-  if (!sid || codaMostrata(layout()) || !nodoLayout(layout(), "pannello")?.hidden) return;
+  if (!sid || davantiDi(layout()) || !nodoLayout(layout(), "pannello")?.hidden) return;
   let liste = [];
   try { liste = leggiListe(await readTextFile(fileScheda(sid))); } catch { return; }
   if (liste.some((d) => maiVista(sid, d))) run("layout.show", { id: "pannello" });
 }
+
+// Progetti davanti e il pannello nascosto: una lista che arriva adesso aprirebbe il pannello sopra la schermata, e si legge all'uscita.
+const coperto = (lay) => davantiDi(lay) === CASA && Boolean(nodoLayout(lay, "pannello")?.hidden);
 
 // Quello che il pannello ricorda di una lista mentre se ne guarda un'altra: `sel` con una riga sola è la riga aperta;
 // `mando` è { quando, testo } finché la sessione non risponde; `persa` è perché l'ultimo Manda non è arrivato; `scrivo`
@@ -253,7 +256,7 @@ export class Laterale {
     const sid = buonSid(s);
     this.salvaNote();
     for (const st of this.stati.values()) this.esito(st, cx);
-    if (this.leggo) return;
+    if (this.leggo || (!this.piena && coperto(layout()))) return;
     this.leggo = true;
     cx.spawn(async (cx) => {
       let testo = null;
@@ -293,7 +296,8 @@ export class Laterale {
     ricorda("arturo.scheda.aperte", this.di.sessionId, { viste: this.liste.map(segnoLista), chiuse: chiuse.slice(-RICORDA), davanti: d?.id ?? null });
     this.metti(d);
     if (d) {
-      if (nodoLayout(layout(), "pannello")?.hidden) run("layout.show", { id: "pannello" });
+      const lay = layout();
+      if (nodoLayout(lay, "pannello")?.hidden && !coperto(lay)) run("layout.show", { id: "pannello" });
       run(`arturo.scheda-aperta-${d.righe.length}`);
     }
     this.misura();

@@ -22,7 +22,7 @@
 // Dal 22/11/2026 (step 5) si chiama Direttore e si capisce senza istruzioni: la riga scelta ha un solo pulsante
 // forte che dice l'azione (azioniCarta di coda-logica.js), i tasti stanno nei pulsanti e non più in una riga in
 // testa, ogni gruppo dice cosa c'è dentro, la carta di un permesso mostra il comando intero, e il pannello Da
-// fare elenca i todo di tutti i progetti mentre il Direttore è aperto (pannelloConCoda di tessere.js, todo.js).
+// fare elenca i todo di tutti i progetti mentre il Direttore è aperto (pannelloDavanti di tessere.js, todo.js).
 // Dal 10/12/2026 il Direttore è stretto: zero aperture nel registro dal 7/12, e 38 voci su 42 erano task già in
 // Da fare. Restano le sessioni di tutte le macchine ferme su di te (Ti aspettano, Errori, Hanno finito da meno di
 // 12 ore, Non rispondono chiuso); task, bozze, "Lavorano", i permessi approvati e "+ Compito" escono. Il segno
@@ -30,7 +30,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
+import { theme, shared, run, exec, appHome, notify, readTextFile, writeTextFile } from "herdr";
 import { ICONA, punto, colore, levetta } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config } from "./config.js";
@@ -44,8 +44,7 @@ import { daQuanto, nomeProgetto, comandoChecklist } from "./sessioni.js";
 export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servizio", invio: "invio", pagamento: "pagamento",
   segreto: "password", gesto: "una cosa a mano" };
 import { sezioniDirettore, ordineSezioni, rapidiRiga, RICLIC_MS, vistaDopo, VISTE_DIRETTORE, gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice, azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./coda-logica.js";
-import { SENZA, conArturo } from "./sessioni.js";
-import { codaMostrata, pannelloConCoda } from "./tessere.js";
+import { SENZA } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { tettoDi, entroDi } from "./tetti.js";
 import { daCopiare, PROVA_RIPROVA_MS } from "./coda-logica.js";
@@ -64,20 +63,10 @@ const PULSANTI_SESSIONE = {
   chiudi: ["coda-chiudi", "Chiudi con /fine", null], menu: ["coda-menu", "Menu", "M"],
 };
 
-// Il nodo `id` nell'albero del layout vivo, o null (come trova() di testata.js).
 // Gli eventi d'uso del Direttore (#7318): l'apertura, la vista e ciò che la persona preme, mai il testo
 // scritto. Servono a capire quali pulsanti si usano: l'analisi del 7/12/2026 non trovava niente del Direttore
 // nel registro e non poteva togliere né tenere un pulsante con i dati.
 export const usoDirettore = (azione, campi = {}) => registra("direttore", { azione, ...campi });
-
-function nodoDi(n, id) {
-  if (n?.id === id) return n;
-  for (const c of n?.children ?? []) { const x = nodoDi(c, id); if (x) return x; }
-  return null;
-}
-
-// Ogni quanto il Direttore in vista rilegge il layout, per il pannello Da fare.
-const GIRO_PANNELLO_MS = 1000;
 
 export class Coda {
   init(_p, cx) {
@@ -138,7 +127,6 @@ export class Coda {
   guarda(cx) {
     const a = shared("arturo.coda.apri") ?? 0;
     if (a !== this.aperta) { this.aperta = a; cx.timer.after(0, (cx) => this.daCapo(cx)); }
-    this.seguiPannello(cx);
   }
 
   // Prima riga, niente risposta libera, tastiera sull'elenco.
@@ -152,38 +140,6 @@ export class Coda {
     this.handle.focus();
     this.scroll.scroll_to_item(0);
     cx.notify();
-  }
-
-  // Il pannello Da fare segue il Direttore finché è in vista: il layout, che copia tutto l'albero, si legge una
-  // volta al secondo (#7035), e a Direttore nascosto il giro finisce (#7299). Lo fa ripartire il primo disegno,
-  // che arriva solo quando la parte torna in vista. Le tre letture ravvicinate senza il Direttore servono
-  // all'apertura, quando layout.select può non essere ancora arrivato. Un giro fermo da tre passi (un turno
-  // interrotto da QuickJS) lascia il posto a uno nuovo.
-  seguiPannello(cx) {
-    if (this.giro && Date.now() - this.giro.ora < 3 * GIRO_PANNELLO_MS) return;
-    const mio = (this.giro = { ora: Date.now(), senza: 0 });
-    const passo = (cx) => {
-      if (this.giro !== mio) return;
-      mio.ora = Date.now();
-      this.pannello();
-      mio.senza = this.mostrata ? 0 : mio.senza + 1;
-      if (mio.senza > 2) { this.giro = null; return; }
-      cx.timer.after(this.mostrata ? GIRO_PANNELLO_MS : 200, passo);
-    };
-    cx.timer.after(0, passo);
-  }
-
-  // Il pannello Da fare: in vista mentre il Direttore è aperto, com'era all'uscita (pannelloConCoda).
-  pannello() {
-    const lay = layout();
-    if (!lay) return;
-    const ora = codaMostrata(lay);
-    const p = nodoDi(lay, "pannello");
-    if (!p) return;
-    const d = pannelloConCoda(Boolean(this.mostrata), ora, Boolean(p.hidden), this.pannelloMio, conArturo(shared("arturo.capacita")));
-    this.mostrata = ora;
-    this.pannelloMio = d.mio;
-    if (d.fai) run(d.fai, { id: "pannello" });
   }
 
   // I gruppi dell'Orchestratore: le carte della Coda e le righe delle sessioni (shared di volta.js).

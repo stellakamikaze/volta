@@ -1051,6 +1051,25 @@ def clic_fuori(b: Banco, dialogo: str) -> None:
     time.sleep(1)
 
 
+def avvisa_prima(b: Banco, chi: str, dialogo: str, avviso: str, testo: str) -> None:
+    """Un dialogo con un campo solo (#8101), già aperto: col testo scritto Esc avvisa, una battuta ricomincia il conto, il
+    clic fuori avvisa e il secondo chiude."""
+    time.sleep(0.5)   # il campo prende il fuoco dopo 300 ms
+    b.scrivi(testo)
+    b.tasto("escape")
+    time.sleep(1)
+    b.scatto("%s-esc" % dialogo)
+    if not b.visibile(dialogo) or not b.visibile(avviso):
+        raise Errore("%s: col testo scritto il primo Esc chiude %s, o non avvisa" % (chi, dialogo))
+    b.scrivi(" alto")
+    b.non_c_e(avviso)
+    clic_fuori(b, dialogo)
+    if not b.visibile(dialogo) or not b.visibile(avviso):
+        raise Errore("%s: col testo scritto un clic fuori chiude %s, o non avvisa" % (chi, dialogo))
+    clic_fuori(b, dialogo)
+    b.non_c_e(dialogo)
+
+
 def compito_nuovo(b: Banco, testo: str, riga: str) -> None:
     """⌘N, il testo, e la riga del progetto proposto a schermo."""
     b.tasto("cmd-n")
@@ -1428,6 +1447,7 @@ def scenario_direttore(b: Banco) -> None:
     semina_permesso(b.c)
     riga = "coda-rt-qui:%s" % PERMESSO_ID
     b.sgombra()
+    comando(b.c, ["do", "arturo.casa-chiudi"])   # S4 finisce sulla schermata Progetti, che nasconde il pannello (#8103)
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "arturo.coda"])
     if rc != 0:
@@ -1444,11 +1464,8 @@ def scenario_direttore(b: Banco) -> None:
     b.c_e("todo-titolo")
     b.non_c_e("todo-tutti")
     b.scatto("terminale")
-    # col pannello nascosto a mano il Direttore lo mostra e all'uscita lo rinasconde (pannelloConCoda), anche alla
-    # seconda apertura: fra l'una e l'altra il Direttore non si sveglia (#7299)
-    # Il Direttore guarda il layout una volta al secondo (GIRO_PANNELLO_MS di coda.js): riaperto entro quel secondo non
-    # sa di essere uscito, e il pannello nascosto resta com'è. A mano non capita, qui sì (#7828).
-    time.sleep(1.5)
+    # col pannello nascosto a mano il Direttore lo mostra e all'uscita lo rinasconde (pannelloDavanti), anche alla
+    # seconda apertura, subito dopo la prima (#7828, #8103)
     for azione, chi in (("layout.hide", None), ("arturo.coda", "todo-tutti")):
         rc, out = comando(b.c, ["do", azione, *([] if chi else ['{"id":"pannello"}'])])
         if rc != 0:
@@ -2078,7 +2095,9 @@ def scenario_scheda(b: Banco) -> None:
                                          "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (SCHEDA_ID, ricevuto)]}}) + "\n")
     # Il pannello è già nascosto quando la finestra si apre: la sua parte non nasce, e la scheda nuova la fa comparire
     # la barra (chiamaScheda). Cambiare layout e tornare dà lo stesso stato senza riaprire la finestra; una parte
-    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda.
+    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda. S8 finisce sulla schermata
+    # Progetti, che nasconde il pannello (#8103): si parte dal terminale.
+    comando(b.c, ["do", "arturo.casa-chiudi"])
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     if rc != 0:
@@ -2352,6 +2371,11 @@ def scenario_lavoraci(b: Banco) -> None:
     b.scatto("appena-nata")
     b.tasto("cmd-t")
     b.c_e("casa-tessere")
+    # Progetti nasconde il pannello: chi lo riapre a mano lo trova com'era, e Progetti non lo richiude (#8103)
+    b.non_c_e("partenza-lavoraci")
+    b.clic("dafare")
+    b.c_e("partenza-lavoraci", "casa-tessere")
+    time.sleep(1.5)
     b.clic("partenza-lavoraci")
     b.aspetta(lambda: b.arturo("todo", "inizia"), "il todo in corso")
     b.aspetta(lambda: len(b.nascite()) > prima + 1 or "Lavoriamo sul todo" in schermo(b.c, ident), "il todo nella scheda appena nata", 30)
@@ -2804,6 +2828,13 @@ def scenario_reparti(b: Banco) -> None:
     b.clic("repa-attrezzi")
     b.non_c_e("vgh-soffitta")
 
+    # prima di `prova drag`, che l'app installata può non avere: Esc e il clic fuori non creano il reparto (#8101)
+    b.clic("volta-rep-nuovo")
+    b.c_e("nome-reparto")
+    avvisa_prima(b, "S22", "nome-reparto", "nr-esci", "Cantina")
+    if b.visibile("reph-mio-cantina-alto"):
+        raise Errore("S22: Esc ha creato il reparto")
+
     # in ordine dall'alto in basso, come si vedono
     fila = lambda: [e["id"][4:] for e in sorted(b.prova("elements", "--prefix", "vgh-")["elements"], key=lambda e: e["y"]) if e["id"][4:] in sum(REPARTI.values(), ())]
     prima, ordine = len(b.nascite()), progetti / "reparti.json"
@@ -2886,7 +2917,7 @@ def scenario_reparti(b: Banco) -> None:
     b.c_e("nome-reparto")
     time.sleep(0.5)
     b.scatto("matita")
-    b.tasto("escape")
+    b.tasto("escape")   # il nome è quello di prima: chiude subito
     b.non_c_e("nome-reparto")
     b.c_e("vgh-bussola")
     b.clic("vgh-bussola")
@@ -2960,6 +2991,11 @@ def scenario_liste(b: Banco) -> None:
     b.c_e("scheda-perche", "scheda-nota")
     b.clic("scheda-nota")
     b.scrivi("solo per la primavera")
+    # Progetti nasconde il pannello: il commento appena scritto e non mandato resta (#8103)
+    b.tasto("cmd-t")
+    b.non_c_e("scheda-nota")
+    b.tasto("escape")
+    b.c_e("scheda-perche", "scheda-nota")
     b.clic("scheda-a-%s" % LISTE["azioni"][0]["id"])
     b.scatto("commentata")
     b.clic("ling-fare")
@@ -2968,8 +3004,19 @@ def scenario_liste(b: Banco) -> None:
     b.scatto("todo-con-idee")
     b.clic("todo-aggiungi")
     b.c_e("nuovo")
-    b.tasto("escape")
+    b.tasto("escape")   # a campo vuoto chiude subito
     b.non_c_e("nuovo")
+    b.clic("todo-aggiungi")
+    b.c_e("nuovo")
+    avvisa_prima(b, "S23", "nuovo", "nuovo-esci", "Comprare la colla")
+    if any("colla" in " ".join(a) for a in b.arturo("todo", "aggiungi")):
+        raise Errore("S23: Esc ha aggiunto il todo")
+    # il nome di una sessione, dal tasto destro (#8101)
+    b.clic("vr-qui-%s" % LISTE_ID, destro=True)
+    b.c_e("menu-sessione", "ms-rinomina")
+    b.clic("ms-rinomina")
+    b.c_e("cambio")
+    avvisa_prima(b, "S23", "cambio", "cambio-esci", "Cinque idee")
     b.clic("ling-l-idee")
     b.c_e("scheda-manda", "scheda-perche", "scheda-nota")
     b.scatto("idee-di-nuovo")
@@ -3366,6 +3413,9 @@ if sys.argv[1:2] == ["--nome"]:
     next(p for p in d["progetti"] if p["k"] == sys.argv[2])["nome"] = sys.argv[3]
 if sys.argv[1:2] == ["--tappa"]:
     next(p for p in d["progetti"] if p["k"] == sys.argv[2])["avanza"].update(t=int(sys.argv[3]), confermata=True)
+if sys.argv[1:2] == ["--tema"]:
+    nodi = {p["k"]: p for p in d["progetti"]} | {p["k"] + "/" + q["slug"]: q for p in d["progetti"] for q in p["sotto"]}
+    nodi[sys.argv[2]]["tema"] = sys.argv[3]
 chi, stato = {"io": "claude"}, {"fermo": "Bloccato", "in corso": "In corso"}
 for p in d["progetti"]:
     for q in [p, *p["sotto"]]:
@@ -3402,7 +3452,7 @@ def semina_centro(c: dict) -> dict:
     for nome, titolo, progetto, *altro in (("rete", "Comprare la rete", CENTRO, "--chi", "io", "--quando", "più avanti"),
                                            ("meli", "Potare i meli", "orto-gufi", "--scadenza", "2026-12-20"),
                                            ("concime", "Concimare", CENTRO, "--chi", "decidi", "--scadenza", "2027-01-20")):
-        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json")
+        rc, out, err = arturo_finto(c, "todo", "aggiungi", titolo, "--progetto", progetto, *altro, "--json", "--forza")   # S28 li semina dopo S27
         if rc != 0:
             raise Errore("il todo %s non si aggiunge: %s" % (titolo, (err or out)[-200:]))
         numeri[nome] = json.loads(out)["id"]
@@ -3472,6 +3522,10 @@ def gestione_rami(b: Banco, n: dict) -> None:
     b.clic("rm-riapri-%d" % rete)
     vero(stato="da fare")
     b.non_c_e("rami-chiusi")
+    menu("m-nota")   # il testo scritto nel menu non si perde al primo Esc o clic fuori (#8105)
+    avvisa_prima(b, "S27", "azioni", "azioni-esci", "I rami bassi")
+    if any("rami bassi" in " ".join(a) for a in b.arturo("todo", "nota")):
+        raise Errore("S27: Esc ha aggiunto la nota")
     menu("m-titolo")
     scrivi("Comprare la rete verde")
     vero(titolo="Comprare la rete verde")
@@ -3590,6 +3644,7 @@ def scenario_rami(b: Banco) -> None:
 
 # I reparti della mappa inventata di S28, con quanti progetti ha ciascuno: 51 con i due di semina_centro, e 27 sottoprogetti.
 MAPPA = (("Campi", 17), ("Mare", 3), ("Officina", 11), ("Vita e progetti personali", 6), ("Strumenti", 12))
+TEMI_MAPPA = ("Orti e frutta", "Barche e mare", "Scritti e archivi", "Feste, suoni e luci", "Macchine e attrezzi", "Muri e recinti", "Gare, conti e carte", "Casa e famiglia")
 PAROLE = ("Festa dei lampioni", "Vasi", "Mercato di Montefosco", "La siepe bassa", "Semina", "Casa in collina", "Archivio delle stelle", "Molo", "Il muro al vento", "Orologi")
 
 
@@ -3602,17 +3657,18 @@ def semina_mappa(b: Banco) -> None:
     giorno = lambda n: (datetime.date(2027, 1, 1) - datetime.timedelta(days=n)).isoformat()
     tappa = lambda t, chi, fa, **piu: {"t": t, "tappa": "", "traguardo": "i meli danno i primi frutti e il recinto regge l'inverno", "manca": "Comprare la rete e chiudere il lato nord", "passo": [giorno(fa), "piantata la prima fila"],
                                        "chi": chi, "fine": "2027-05-31", "ipotesi": True, "quando": None, "nota": None, "confermata": False, **piu}
-    d["progetti"][0].update(gruppo="Campi", avanza=tappa(2, "tu", 54))
-    d["progetti"][1].update(gruppo="Mare", avanza=tappa(4, "claude", 3, confermata=True))
+    d["progetti"][0].update(gruppo="Campi", tema=TEMI_MAPPA[0], avanza=tappa(2, "tu", 54))
+    d["progetti"][0]["sotto"][0]["tema"] = TEMI_MAPPA[0]
+    d["progetti"][1].update(gruppo="Mare", tema=TEMI_MAPPA[1], avanza=tappa(4, "claude", 3, confermata=True))
     for i, (gruppo, quanti) in enumerate(MAPPA):
         for j in range(quanti):
             k = "%s-%d" % (gruppo.split()[0].lower(), j)
             figli = 13 if (i, j) == (3, 0) else 2 if i == 4 and j < 6 else 1 if i == 0 and j == 0 else 0
             sotto = [{"slug": "%s-%d" % (k, n), "nome": "%s %d" % (PAROLE[(j + n * 3) % 10], n + 1), "aperti": n, "tuoi": 0, "scaduti": int(n == 5), "chiusi": sett(n * 3, n), "nati": sett(),
-                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1)} for n in range(figli)]
+                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1), "tema": TEMI_MAPPA[(i * 2 + j + n // 4) % 8]} for n in range(figli)]
             d["progetti"].append({**d["progetti"][1], "k": k, "slug": k, "rinomina": None, "nome": "%s %d" % (PAROLE[(i * 3 + j) % 10], j + 1), "riga": "si va avanti", "chiusi": sett((j * 41) % 120, j * 7), "tappe": [], "risultato": None,
-                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
-    d.update(reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
+                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "tema": TEMI_MAPPA[(i * 2 + j) % 8], "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
+    d.update(temi=[list(TEMI_MAPPA[:4]), list(TEMI_MAPPA[4:])], reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
              nomi_tappe=[["Idea", "si sa che cosa fare"], ["Accordo", "tutti hanno detto sì"], ["Lavoro", "gli alberi sono piantati"], ["Uscita", "la gente entra"], ["Chiusura", "non resta niente da fare"]])
     if (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])) != (51, 27):
         raise Errore("S28: la mappa inventata ha %d progetti e %d sottoprogetti" % (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])))
@@ -3633,19 +3689,61 @@ def mappa_pulita(b: Banco) -> None:
 
 
 def scenario_nodi(b: Banco) -> None:
-    """S28, la mappa Nodi (#8097): 51 progetti e 27 sottoprogetti inventati senza un nome sopra un altro, nei due temi; un clic
-    avvicina la famiglia, la tappa si corregge dal dettaglio, Invio apre i Rami ed Esc torna indietro di un passo per volta; frecce,
+    """S28, la mappa Nodi (#8097): 51 progetti e 27 sottoprogetti inventati senza un nome sopra un altro, nei due temi di colore; divisa
+    per tema o per tappa, dal più recente o con le tappe in fila (#8103), coi filtri insieme (#8102), e il tema corretto dal dettaglio; un clic
+    apre il dettaglio, la tappa si corregge dal dettaglio, Invio apre i Rami ed Esc torna indietro di un passo per volta; frecce,
     ricerca e menu col tasto destro."""
     semina_mappa(b)
     file = Path(b.c["home"]) / ".claude" / "cache" / "centro-dati.json"
     dentro = "%s/orto-gufi" % CENTRO
     riavvia(b)
     b.c_e("vgh-%s" % CENTRO, tetto=90)
+    # con Progetti davanti il pannello a destra lascia il posto alla mappa, anche con una lista aperta da S23, e all'uscita torna (#8103)
+    a_destra = lambda: any(b.visibile(i) for i in ("todo-titolo", "ling-fare", "scheda-manda"))
+    b.aspetta(a_destra, "il pannello a destra del terminale")
     b.tasto("cmd-t")
     b.c_e("casa-vista-nodi")
+    b.aspetta(lambda: not a_destra(), "sparire: il pannello a destra di Progetti")
+    b.tasto("escape")
+    b.non_c_e("casa-vista-nodi")
+    b.aspetta(a_destra, "il pannello di nuovo a destra del terminale")
+    b.tasto("cmd-t")
+    b.c_e("casa-vista-nodi")
+    b.aspetta(lambda: not a_destra(), "sparire: il pannello a destra di Progetti")
     b.clic("casa-vista-nodi")
     mappa_pulita(b)
     b.scatto("mappa")
+    b.clic("nodi-d-tappa")
+    time.sleep(1)
+    mappa_pulita(b)
+    b.scatto("tappe")
+    b.clic("nodi-d-tema")
+    # Due monti, fermo da 54 giorni ma alla tappa 2, sale sopra i progetti senza una fine
+    posto = lambda: sorted(b.prova("elements", "--prefix", "no-")["elements"], key=lambda e: (e["x"], e["y"])).index(next(e for e in b.prova("elements", "--prefix", "no-")["elements"] if e["id"] == "no-%s" % CENTRO))
+    prima = posto()
+    b.clic("nodi-o-tappa")
+    b.aspetta(lambda: posto() < prima, "le tappe in fila: Due monti più in alto")
+    mappa_pulita(b)
+    b.scatto("ordine-tappa")
+    b.clic("nodi-o-passo")
+    b.aspetta(lambda: posto() == prima, "di nuovo dal più recente")
+    b.clic("nodi-v-te")
+    b.clic("nodi-a-0")
+    b.clic("nodi-a-1")
+    b.aspetta(lambda: 0 < len(b.ids("no-")) < 12, "i soli nodi dei due temi che toccano a te")
+    time.sleep(0.5)
+    b.scatto("filtri")
+    b.clic("nodi-v-tutti")
+    b.clic("nodi-a-tutti")
+    b.aspetta(lambda: len(b.ids("no-")) > 40, "la mappa di nuovo intera")
+    b.clic("no-porto-ombra")
+    b.c_e("nodi-dettaglio", "nodi-tema", "nodi-s-2")
+    b.clic("nodi-s-2")
+    b.aspetta(lambda: json.loads(file.read_text(encoding="utf-8"))["progetti"][1]["tema"] == TEMI_MAPPA[2], "il tema scritto nei dati")
+    b.c_e("nodi-dettaglio")
+    b.scatto("tema-corretto")
+    b.clic("nodi-intera")
+    b.non_c_e("nodi-dettaglio")
     b.clic("no-%s" % CENTRO)
     b.c_e("nodi-dettaglio", "nodi-t-3", "nodi-giusta", "no-%s" % dentro)
     b.scatto("famiglia")
@@ -3681,14 +3779,29 @@ def scenario_nodi(b: Banco) -> None:
     b.c_e("menu-progetto", "mp-titolo")
     b.tasto("escape")
     b.non_c_e("menu-progetto")
+    # la finestra si chiude su Progetti e riapre sul terminale: il pannello torna
     riavvia(b, "arturo-carta")
     b.c_e("vgh-%s" % CENTRO, tetto=90)
+    b.aspetta(a_destra, "il pannello a destra dopo la riapertura")
     b.tasto("cmd-t")
     mappa_pulita(b)
     b.scatto("mappa-carta")
     b.clic("no-%s" % CENTRO)
     b.c_e("nodi-dettaglio")
     b.scatto("famiglia-carta")
+    b.clic("nodi-intera")
+    # col testo ingrandito la vista è stretta: i filtri stanno dietro un pulsante, che li apre
+    for _ in range(4):
+        comando(b.c, ["do", "app.zoom_in"])
+    b.c_e("nodi-filtri", "nodi-riassunto")
+    b.non_c_e("nodi-dividi")
+    time.sleep(1)
+    b.scatto("stretta")
+    b.clic("nodi-filtri")
+    b.c_e("nodi-dividi", "nodi-temi")
+    time.sleep(1)
+    b.scatto("stretta-aperta")
+    comando(b.c, ["do", "app.zoom_reset"])
     b.clic("casa-vista-tessere")
     b.c_e("casa-doppioni")
 
@@ -3733,7 +3846,7 @@ VELENI = (
     ("s7", "coda-logica.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
-    ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
+    ("s7", "testata.js", "    this.seguiDavanti(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
@@ -3747,6 +3860,12 @@ VELENI = (
     ("s24", "giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;", "a schermo: ck-p-1"),
     ("s24", "checklist.js", '.when(ora?.stato === "errore", ', ".when(false, ", "a schermo: ck-e-1"),
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
+    ("s22", "repartomenu.js", "    cx.bind_keys(TASTI_CAMPO);\n", "", "il primo Esc chiude nome-reparto"),
+    ("s23", "menu.js", "width: 520, modal: true });", "width: 520 });", "un clic fuori chiude nuovo"),
+    ("s27", "comuni.js", "cx.stop_propagation(); }\n    if (clicFuori(e))", "}\n    if (clicFuori(e))", "un clic fuori chiude azioni"),
+    ("s27", "menu.js", "    cx.bind_keys(TASTI_CAMPO);   // Esc\n", "", "il primo Esc chiude azioni"),
+    # i tasti legati da Aggiungi un todo valgono per tutta la finestra: toglierli dal solo cambio.js qui non si vede (HZ742 sì)
+    ("s23", "cambio.js", "width: 480, modal: true });", "width: 480 });", "un clic fuori chiude cambio"),
     ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
     ("s22", "repartomenu.js", '    if (nome !== this.titolo) run(comandoReparto(this.id ? "rinomina" : "nuovo", this.id, nome));\n', "", "a schermo: reph-mio-officina"),
     ("s22", "repartiui.js", '    setShared("arturo.volta.vista", nuova);\n', "", "sparire: reph-attrezzi"),
@@ -3799,7 +3918,10 @@ VELENI = (
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
-    ("s28", "nodi-logica.js", "+ larghezza(testo) + 6", "+ larghezza(testo) * 0.4 + 6", "S28: nodi sovrapposti"),
+    ("s28", "testata.js", "    this.seguiDavanti(cx);\n", "", "sparire: il pannello a destra"),
+    ("s28", "nodi-logica.js", "y: da + j * RIGA, w", "y: da + j * (RIGA - 6), w", "S28: nodi sovrapposti"),
+    ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "le tappe in fila"),
+    ("s28", "nodi-logica.js", "{ prima } = ORDINI[ordine]", "{ prima } = ORDINI.passo", "le tappe in fila"),
     ("s28", "nodi.js", "{ if (k === null) return false; this.intera(); return true; }", "return false;", "a schermo: nodi-mappa"),
     ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
     ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),

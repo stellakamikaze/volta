@@ -672,23 +672,46 @@ def gruppi_progetti(memoria):
     return capo
 
 
-def task_tenuti(elenco):
-    """Gli id dei task che una sessione viva tiene già (#6400): il #id nel nome, nel titolo o nel primo messaggio
-    della persona, il compito ("/inizio x -- --rotazione ... #6297"). Il 22/11 un lead è nato su #6297 mentre
-    una rotazione ci lavorava: il progetto della rotazione non era lo slug del task, e il controllo sul
-    progetto la lasciava passare."""
-    tenuti = set()
+# Il numero di un task nel nome di una sessione, che Claude Code scrive senza cancelletto: "x-8087-centro-di".
+NUMERO_NEL_NOME = re.compile(r"(?<![^-])(\d{3,7})(?![^-])")
+
+
+def task_tenuti(elenco, prima=None):
+    """{id della sessione: gli id dei task che tiene}, per le sessioni vive (#6400): il #id nel nome, nel titolo o
+    nel primo messaggio della persona, il compito ("/inizio x -- --rotazione ... #6297"). Il 22/11 un lead è nato
+    su #6297 mentre una rotazione ci lavorava: il progetto della rotazione non era lo slug del task, e il
+    controllo sul progetto la lasciava passare.
+
+    #8090 (2/1/2027): fra il /clear e il nuovo /inizio di una rotazione la sonda dà titolo nullo e primo vuoto, e
+    l'1/1 in quei secondi è nato un doppione sul #8087. Vale allora il numero nel nome, e quello che la sessione
+    teneva al giro prima (`prima`, da capo-lead.json): dopo /clear cambia il sessionId, l'id del lavoro no."""
+    tenuti = {}
     for s in (elenco or {}).get("sessioni") or []:
+        suoi = set()
         if not isinstance(s, dict) or s.get("chiusa"):
             continue
         for campo in ("nome", "titolo", "primo"):
             v = s.get(campo)
             if isinstance(v, str):
-                tenuti.update(int(n) for n in re.findall(r"(?<![\w&])#(\d{1,7})\b", v))
+                suoi.update(int(n) for n in re.findall(r"(?<![\w&])#(\d{1,7})\b", v))
+        if isinstance(s.get("nome"), str):
+            suoi.update(int(n) for n in NUMERO_NEL_NOME.findall(s["nome"]))
+        k = str(s.get("id") or "")
+        if not s.get("primo"):
+            suoi.update((prima or {}).get(k) or [])
+        if suoi:
+            tenuti[k] = sorted(suoi | set(tenuti.get(k) or []))
     return tenuti
 
 
-def candidati_lead(vista, elenco, memoria=None):
+def leggi_tenuti(f):
+    """I task tenuti al giro prima, da capo-lead.json: {id della sessione: [id dei task]}."""
+    d = leggi_json(f, {})
+    d = d.get("tenuti") if isinstance(d, dict) else None
+    return {k: [n for n in v if isinstance(n, int)] for k, v in (d if isinstance(d, dict) else {}).items() if isinstance(v, list)}
+
+
+def candidati_lead(vista, elenco, memoria=None, tenuti=None):
     """I progetti dove un lead serve, nell'ordine: a rischio prima, poi scadenza più vicina, poi priorità."""
     io = {t["id"]: t for g in (vista or {}).get("gruppi") or [] if isinstance(g, dict) and g.get("tipo") == "io"
           for t in g.get("todo") or [] if lead_possibile(t)}
@@ -699,7 +722,7 @@ def candidati_lead(vista, elenco, memoria=None):
         return capo.get(k, k)
     accesi = {chiave(s.get("progetto")) for s in (elenco or {}).get("sessioni") or []
               if isinstance(s, dict) and s.get("progetto") and not s.get("chiusa")}
-    tenuti = task_tenuti(elenco)
+    tenuti = {n for v in (task_tenuti(elenco) if tenuti is None else tenuti).values() for n in v}
     fuori = []
     for p in (vista or {}).get("progetti") or []:
         if not isinstance(p, dict):
@@ -805,6 +828,7 @@ def lead(vista, elenco, avvisi, ora):
             avvisi.append("le sessioni di questa macchina non si leggono: in questo giro nessun lead nasce")
             return []
         vivi, storia = leggi_lead(f)
+        tenuti = task_tenuti(elenco, leggi_tenuti(f))
         sessioni = elenco.get("sessioni") or []
         vive = {s.get("id") for s in sessioni
                 if isinstance(s, dict) and s.get("questa") and not s.get("chiusa") and s.get("stato") != "errore"}
@@ -815,7 +839,7 @@ def lead(vista, elenco, avvisi, ora):
         ore = datetime.fromtimestamp(ora / 1000).hour
         fatti = []
         if LEAD_DALLE <= ore < LEAD_ALLE:
-            for slug, t in candidati_lead(vista, elenco, leggi_progetti(avvisi)):
+            for slug, t in candidati_lead(vista, elenco, leggi_progetti(avvisi), tenuti):
                 if len(vivi) >= LEAD_MAX:
                     break
                 if slug in vivi or chiave_lead(t) in storia:
@@ -828,7 +852,7 @@ def lead(vista, elenco, avvisi, ora):
                 storia[chiave_lead(t)] = ora
                 fatti.append(slug)
         try:
-            scrivi_json(f, {"vivi": vivi, "storia": storia})
+            scrivi_json(f, {"vivi": vivi, "storia": storia, "tenuti": tenuti})
         except OSError as e:
             avvisi.append("i lead nati non si scrivono: %s" % taglia(e, 120))
         return fatti
