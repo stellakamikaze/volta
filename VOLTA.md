@@ -487,7 +487,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   alla persona. Il primo clic o Invio avvicina la famiglia e apre il dettaglio, dove si conferma o si corregge la tappa (`dati.py --tappa`); il
   secondo apre i Rami; Esc torna indietro di un passo. I calcoli stanno in `nodi-logica.js`, il disegno in `nodi.js`. La posa è un generatore che
   gira in `cx.spawn` e cede il turno, perché Volta ferma un disegno oltre 50 ms; si rifà solo se cambiano misura, nomi o raggi. Le larghezze
-  dei nomi vengono da una tabella, il kit non misura un testo: un carattere nuovo dell'interfaccia la vuole rifatta. Banco HZ747, scenario S28.
+  dei nomi vengono da una tabella, il kit non misura un testo: un carattere nuovo dell'interfaccia la vuole rifatta. Sopra la mappa
+  stanno i filtri (#8102): "Dividi per" tema, tipo, tappa o ultimo passo, "Mostra" e uno o più temi; si combinano, restano alla riapertura
+  (`arturo.nodi.filtri`) e sotto i 1.020 punti stanno dietro un pulsante (`nodifiltri.js`). I temi e chi sta dove vengono da `dati.py`, mai dal
+  repository; nel dettaglio il tema si corregge (`dati.py --tema`). Un sottoprogetto lontano dal suo progetto si lega al centro del gruppo:
+  `vista` lavora su copie, il dettaglio sul nodo di partenza. Prima di allungare la mappa la posa riprova ogni gruppo da altre partenze. Banchi
+  HZ747 e HZ748, scenario S28.
 - La vista Linee (1/1/2027, #8087, da rivedere il 1/2/2027): terza voce dell'interruttore accanto al titolo Progetti; da fuori
   `herdr-app do arturo.casa-linee` e `arturo.casa-tessere` aprono la schermata già su quella vista. Una riga per
   progetto: il lavoro delle ultime 14 settimane è una linea più o meno spessa, a destra di oggi ci sono tappe o scadenze, e le righe sono

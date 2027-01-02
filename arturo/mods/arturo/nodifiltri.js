@@ -5,12 +5,13 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { shared } from "herdr";
 import { gesto } from "./comuni.js";
+import { righeDi } from "./nodi-logica.js";
 import { PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
 export const FILTRI = "arturo.nodi.filtri";
 export const filtri = () => shared(FILTRI) ?? {};
-// Sotto RIGA_INTERA le tre scelte stanno dietro un pulsante, se no mangiano la mappa; da CONTI_TEMI in su ogni tema ha il suo conto.
-const RIGA_INTERA = 1020, CONTI_TEMI = 1300;
+// Sotto RIGA_INTERA le tre scelte stanno dietro un pulsante, se no mangiano la mappa.
+const RIGA_INTERA = 1020, TUTTI = "Tutti i temi";
 const VUOTO = 0.45;   // quanto resta di una voce che non darebbe nessun nodo
 
 const voce = (t, id, x, azione, conto) => h_flex().id(id).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).gap(SPAZIO.s).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta).whitespace_nowrap()
@@ -33,14 +34,14 @@ export function riassunto(c) {
 
 // `c`: i comandi di nodi-logica.js; `cambia(piu, cx)` scrive la scelta; `aperti` e `apri` valgono su una finestra stretta.
 export function comandiUi(t, c, largo, cambia, aperti, apri) {
-  const stretta = largo < RIGA_INTERA, conti = largo >= CONTI_TEMI;
+  const stretta = largo < RIGA_INTERA, conti = righeDi([TUTTI, ...c.temi.map((x) => `${x.nome} ${x.quanti}`)], largo - 2 * SPAZIO.xxl) === 1;   // i conti dei temi, se la riga resta una
   const tema = (x) => ({ temi: x.accesa ? c.scelti.filter((k) => k !== x.k) : [...c.scelti, x.k] });
   const scelte = () => [
     h_flex().id("nodi-scelte").flex_none().flex_wrap().gap(SPAZIO.m).gap_x(SPAZIO.xl).items_center()
       .child(scelta(t, "nodi-dividi", "Dividi per", c.dividi.map((x) => voce(t, `nodi-d-${x.k}`, x, (_e, cx) => cambia({ div: x.k }, cx)))))
       .child(scelta(t, "nodi-mostra", "Mostra", c.mostrare.map((x) => voce(t, `nodi-v-${x.k}`, x, (_e, cx) => cambia({ mostra: x.k }, cx), true)))),
     ...(!c.temi.length ? [] : [h_flex().id("nodi-temi").flex_none().flex_wrap().gap(SPAZIO.s).items_center()
-      .child(pastiglia(t, "nodi-a-tutti", { nome: "Tutti i temi", accesa: !c.scelti.length }, (_e, cx) => cambia({ temi: [] }, cx)))
+      .child(pastiglia(t, "nodi-a-tutti", { nome: TUTTI, accesa: !c.scelti.length }, (_e, cx) => cambia({ temi: [] }, cx)))
       .children(c.temi.map((x, i) => pastiglia(t, `nodi-a-${i}`, x, (_e, cx) => cambia(tema(x), cx), conti)))]),
   ];
   return v_flex().id("nodi-comandi").flex_none().px(SPAZIO.xxl).pb(SPAZIO.m).gap(SPAZIO.m)

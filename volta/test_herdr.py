@@ -34337,6 +34337,9 @@ for (const [W, H] of [[1113, 690], [1500, 800], [640, 450]]) for (const div of [
   if (urti || fuori || r.value.posti.size !== v.nodi.length) out.rotte.push([W, div, mostra, temi.length, urti, fuori]);
 }
 out.intatti = JSON.stringify(tutti) === prima;
+// un gruppo con un nodo solo sotto uno affollato: la sua fila resta alta abbastanza da contenerlo
+{ const l = [...tutti.filter((z) => z.gruppo === "Campi"), { ...tutti.find((z) => z.gruppo === "Strumenti" && !z.padre), r: 16 }], g = M.posa(l, [["Campi"], ["Strumenti"]], 1100, 450); let r = g.next(); while (!r.done) r = g.next();
+  const a = r.value.posti.get(l.at(-1).k), h = r.value.hub[1]; out.solo = [a.y + a.h <= r.value.H + 0.5, a.y - a.h >= r.value.H - 64, h.y + 12 <= r.value.H]; }
 out.righe = [M.righeDi(["Frutta", "Scritti"], 400), M.righeDi(nomiTemi, 300) > 2];
 console.log(JSON.stringify({ ...out, guasto: G.guasto ?? null }));
 process.exit(0);
@@ -34358,7 +34361,7 @@ def hz748(repo: Path, casa: Path) -> str | None:
               "vuota": [["Nessun progetto con questi filtri.", "Togli i filtri"], False], "azzera": [5, {"div": "tema", "mostra": "tutti", "temi": []}],
               "temi": 2, "subito": ["Barche", "tettorosso"], "scritto": [["--tema", "tettorosso", "Barche"], ["--adesso"]], "uguale": 0, "nonRiuscito": ["Scritti", "Frutta", 1, 0],
               "sottotema": "Barche", "scrittoSotto": ["--tema", "due-monti/orto", "Barche"], "stretta": [False, ["Divisa per tema · Tutti · tutti i temi"]], "aperta": [True, True],
-              "rotte": [], "provate": 120, "intatti": True, "righe": [1, True]}
+              "rotte": [], "provate": 120, "intatti": True, "solo": [True, True, True], "righe": [1, True]}
     for k, v in attesi.items():
         if d.get(k) != v:
             return f"temi e filtri della mappa, {k}: {d.get(k)}, atteso {v}"
