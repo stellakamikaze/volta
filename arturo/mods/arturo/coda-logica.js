@@ -146,7 +146,7 @@ export function testoObiettivo(progetto, ids) {
     + `Scrivi in chat il piano: ${uno ? "" : "l'ordine dei todo, cosa dipende da cosa, e per ognuno "}i passi e un \"fatto quando\" con la prova. `
     + "Poi eseguilo tutto senza aspettare un via, e segna fatto ogni todo appena la sua prova regge. "
     + "I freni restano: dove serve una scelta, un invio, un pagamento o un accesso della persona prepara tutto il resto, segna il todo fermo col motivo e passa al prossimo. "
-    + `Quando arriva l'avviso CONTEXT WARNING ruota come in ogni sessione: salva, poi chiama il tool ruota, e nel compito scrivi ${uno ? "il numero del todo e i passi" : "i numeri dei todo"} che restano, a che punto sei e come si prova che sono finiti. `
+    + `Quando arriva l'avviso CONTEXT WARNING ruota come in ogni sessione: salva, poi chiama il tool ruota e passagli ${uno ? "il numero del todo e i passi" : "i numeri dei todo"} che restano, a che punto sei e come si prova che sono finiti. `
     + "L'obiettivo è raggiunto appena è vera una sola di queste due condizioni. Prima condizione: il tool ruota ha risposto \"Rotazione armata\". Basta questo, anche con i todo a metà e senza tabella: li finisce la sessione nuova. "
     + `Seconda condizione: l'ultimo messaggio ha una tabella con ${uno ? "la riga del todo" : `una riga per ognuno dei ${n.length} todo`}, e ogni riga dice fatto, con l'uscita della prova, `
     + "oppure fermo, con la domanda precisa per la persona o la sessione che ci lavora.";
