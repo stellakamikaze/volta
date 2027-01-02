@@ -1282,7 +1282,7 @@ HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.j
 HZ746 i todo e il menu di un progetto dai Rami (#8087, 1/1/2027, con node e le parti vere): argomenti di ogni comando, riga spenta
      finché i dati non sono rifatti, spostamento, riapertura, reparto, e la voce senza scheda che si rinomina e basta.
 HZ747 la mappa Nodi (#8097, 2/1/2027, con node, casa.js, linee.js e nodi.js veri): chi aveva le Linee la trova al loro posto, nessuna
-     scritta sopra un'altra con 51 progetti e 27 sottoprogetti inventati a cinque misure, clic e Invio avvicinano e poi aprono i Rami, Esc
+     scritta sopra un'altra con 51 progetti e 27 sottoprogetti inventati a cinque misure, tutta in vista se la finestra è larga, clic e Invio avvicinano e poi aprono i Rami, Esc
      torna indietro di un passo per volta, frecce e ricerca, la tappa toccata si salva e torna com'era se non riesce.
 HZ745 i Rami di un progetto (#8087, 1/1/2027, con node, casa.js, linee.js e rami.js veri): clic e Invio su una riga li aprono, Esc
       torna sulla stessa riga; destra e sinistra aprono i sottoprogetti nelle Linee; un ramo per sottoprogetto o filone, coi suoi todo.
@@ -34240,6 +34240,8 @@ for (const [W, H] of [[1500, 800], [1250, 700], [1000, 640], [700, 600], [560, 6
   const l = [...r.value.posti.values()], copre = (a, b) => Math.min(a.x + a.b, b.x + b.b) - Math.max(a.x - a.a, b.x - b.a) > 0.5 && a.h + b.h - Math.abs(a.y - b.y) > 0.5;
   out.urti.push([l.reduce((n, a, i) => n + l.slice(i + 1).filter((b) => copre(a, b)).length, 0), l.filter((a) => a.x - a.a < -0.5 || a.x + a.b > W + 0.5 || a.y - a.h < -0.5 || a.y + a.h > r.value.H + 0.5).length, giri > 50]);
 }
+// da 1.250 punti in su la mappa sta tutta nella finestra: un reparto affollato non la allunga
+out.alte = [[1250, 750], [1440, 750], [1700, 800], [1900, 900]].map(([W, H]) => { const g = M.posa(tutti, M.repartiDi(k), W, H); let r = g.next(); while (!r.done) r = g.next(); return r.value.H - H; });
 console.log(JSON.stringify({ ...out, guasto: G.guasto ?? null }));
 process.exit(0);
 """
@@ -34259,7 +34261,7 @@ def hz747(repo: Path, casa: Path) -> str | None:
               "dentro": [True, "Nodi"], "esc1": [False, "due-monti"], "secondo": [True, "due-monti/orto"], "esc2": [None, False, 0], "cursore": [True, None], "avvicinato": "due-monti", "freccia": True,
               "ricerca": ["due-monti/orto"], "cercato": "due-monti/orto", "cambiata": None, "niente": "Nessun progetto si chiama così.",
               "sotto": ["Orto dei gufi", "Apri", "Altro", "Tutta la mappa", "Dentro Due monti", "Da fare", "Potare · 20 dic", "Ultimo passo"], "vuoto": None, "menu": ["menuprogetto", "porto-ombra"],
-              "linee": [True, False, True], "quanti": [51, 78], "urti": [[0, 0, True]] * 5}
+              "linee": [True, False, True], "quanti": [51, 78], "urti": [[0, 0, True]] * 5, "alte": [0, 0, 0, 0]}
     for k, v in attesi.items():
         if d.get(k) != v:
             return f"mappa Nodi, {k}: {d.get(k)}, atteso {v}"
@@ -37258,6 +37260,7 @@ VELENI += [  # python
     ('HZ747', 'shared/volta/mods/arturo/linee.js', "      this.nodi.riletto();\n", ""),
     ('HZ747', 'shared/volta/mods/arturo/linee.js', "if (this.nodi.attiva()) this.nodi.avvicina(k);", ""),
     ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "if (!m.urti) break;", "break;"),
+    ('HZ747', 'shared/volta/mods/arturo/nodi-logica.js', "stringi(g < 100 ? null : VIE[Math.floor(g / 25) % 3])", 'stringi(g > 200 ? "giu" : null)'),
     ('HZ746', 'shared/volta/mods/arturo/rami.js', "x.titolo))) this.via.delete(x.id);", "x.titolo))) ;"),
     ('HZ746', 'shared/volta/mods/arturo/linee.js', "      this.rami.riletto();\n", ""),
     ('HZ746', 'shared/volta/mods/arturo/casa.js', ' + this.linee.segno()', ''),
