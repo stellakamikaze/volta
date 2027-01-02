@@ -162,7 +162,7 @@ export const NOMI_ELEMENTO = {
   "imp-elenco": "Sessioni per progetto o per macchina",
   "stato-finito": "Sessioni che hanno finito", "stato-note": "Note aperte",
   "todo-titolo": "Titolo di Da fare", "todo-tutti": "Tutti i progetti in Da fare", "todo-riga": "Stato del progetto", "todo-conto": "Conto dei todo per te",
-  "todo-aggiungi": "Aggiungi un todo", "nuovo-gemello": "Todo quasi uguale", "nuovo-esci": "Todo non aggiunto", "lista-testa": "Lista della sessione", "lista-titolo": "Titolo della lista",
+  "todo-aggiungi": "Aggiungi un todo", "nuovo-gemello": "Todo quasi uguale", "nuovo-esci": "Todo non aggiunto", "azioni-esci": "Testo del menu non salvato", "lista-testa": "Lista della sessione", "lista-titolo": "Titolo della lista",
   "lista-conto": "Conto della lista", "lista-piede": "Manda la scelta", "lista-avviso": "Cosa arriva alla sessione", "lista-mandata": "Quando è partita la lista", "lista-manda": "Manda la scelta", "lista-generale": "Nota per tutta la lista",
   "scelta-piede": "Azioni sui todo scelti", "scelta-avviso": "Cosa succede ai todo scelti", "scelta-piano": "Lavoraci sui todo scelti", "scelta-fatti": "Segna come fatti", "scelta-togli": "Togli la scelta",
   partenza: "Da dove partire", "partenza-lavoraci": "Lavoraci",

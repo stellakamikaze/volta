@@ -1277,8 +1277,9 @@ HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero)
       lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
 HZ742 Esc e il clic fuori, con qualcosa da perdere, avvisano, e solo il secondo chiude (#8085 e #8089, 1/1/2027, con Su cosa
       lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri; dal 2/1, #8101, anche Aggiungi un todo, il nome o il
-      progetto di una sessione e il nome di un reparto): senza la regola del dialogo e senza `modal` li
-      prende Herdr, che chiude al primo colpo. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
+      progetto di una sessione e il nome di un reparto; #8105, i campi del menu Altro di un todo): senza la regola del
+      dialogo e senza `modal` li prende Herdr, che chiude al primo colpo. Un menu lo chiude Herdr anche con `modal` e col
+      tasto destro, se il clic non si ferma prima. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
 HZ744 la vista Linee della schermata Progetti (#8087, 1/1/2027, con node, casa.js e linee.js veri): una riga per ogni progetto del
       file dei dati, divisi per ritmo; senza dati.py niente interruttore; filtro anche sui sottoprogetti; una tappa toglie le scadenze.
 HZ746 i todo e il menu di un progetto dai Rami (#8087, 1/1/2027, con node e le parti vere): argomenti di ogni comando, riga spenta
@@ -25288,6 +25289,7 @@ const el = () => {
       else if (k === "bg") n.bg = a[0];
       else if (k === "on_click") n.clic = a[0];
       else if (k === "on_key_down") n.tasto = a[0];
+      else if (k === "on_action") n.azione = a[1];
       else if (k === "when") { if (a[0]) a[1](p); }
       else if (k === "child") { if (typeof a[0] === "string") n.testo += a[0]; else if (a[0]) n.figli.push(a[0]._); }
       else if (k === "children") for (const x of a[0]) if (x) n.figli.push(x._);
@@ -25309,7 +25311,7 @@ import { MenuSessione, MenuProgetto } from "./menusessione.js";
 import { SceltaSposta, SceltaSpostaTutto } from "./sposta.js";
 import { SceltaMacchina } from "./comuni.js";
 import { Azioni } from "./menu.js";
-const cx = { stop_propagation() { stato.fermi++; }, notify() {}, focus_handle: () => ({ focus() {} }), timer: { after() {} } };
+const cx = { stop_propagation() { stato.fermi++; }, notify() {}, bind_keys() {}, focus_handle: () => ({ focus() {} }), timer: { after() {} } };
 const piatto = (n) => [n, ...n.figli.flatMap(piatto)];
 const testo = (n) => piatto(n).map((x) => x.testo).filter(Boolean).join(" ");
 // Apre il menu, manda i tasti e dice che cosa è partito, la riga scelta e se il menu si è chiuso.
@@ -25320,7 +25322,7 @@ function giro(Classe, props, tasti) {
   for (const k of tasti) {
     const [key, tenuto] = k.split("!");
     if (key.startsWith("clic:")) piatto(m.render(cx)._).find((x) => x.id === key.slice(5)).clic({}, cx);
-    else m.render(cx)._.tasto({ key, is_held: tenuto === "" }, cx);
+    else { const r = m.render(cx)._; if (key === "escape" && r.azione) r.azione({}, cx); else r.tasto({ key, is_held: tenuto === "" }, cx); }
   }
   const righe = piatto(m.render(cx)._).filter((x) => x.bg === "SCELTA");
   return { mandati: stato.mandati, scelta: righe.map((x) => x.id), testo: righe.map(testo), chiusi: stato.chiusi, fermi: stato.fermi, campo: m.scelta?.id ?? null };
@@ -33851,12 +33853,15 @@ c.apriNota(1, cx); c.campi[1].v = "i rami bassi"; c.campi[1].h.change({}, cx);
 out.nota = [esc(c, "checklist"), esc(c, "checklist")];
 // un clic fuori: con modal Herdr non chiude, e lo decide la lista; un doppio clic conta una volta, il tasto destro mai
 const { apriChecklist } = await import("./checklist.js");
-let modale = null;
-G.f.openOverlay = (o) => { modale = o.modal === true; return 1; };
+let modale = null, popup = false;
+G.f.openOverlay = (o) => { modale = o.modal === true; popup = o.kind === "popup"; return 1; };
 apriChecklist(sessione);
 let fermati = 0;
 const cxFuori = { ...cx, stop_propagation: () => { fermati++; } };
-const fuori = (c, piu = {}, id = "checklist") => { const f = trovaId(c.render(cx), id).__x.su.on_mouse_down_out; if (!modale) chiusi++; else f?.({ button: "left", click_count: 1, ...piu }, cxFuori); return chiusi; };
+const fuori = (c, piu = {}, id = "checklist") => { const f = trovaId(c.render(cx), id).__x.su.on_mouse_down_out, e = { button: "left", click_count: 1, ...piu }, gia = fermati;
+  // un menu: il clic passa prima dal mod, e se non lo ferma Herdr chiude
+  if (popup) { f?.(e, cxFuori); if (fermati === gia) chiusi++; } else if (!modale) chiusi++; else f?.(e, cxFuori);
+  return chiusi; };
 c = await lista();
 out.fuoriVuota = [fuori(c, { button: "right" }), fuori(c)];
 c = await lista();
@@ -33884,7 +33889,7 @@ const { NuovoProgetto } = await import("./nuovoui.js");
 const { apriCompito, apriSceltaMacchina, SceltaMacchina } = await import("./comuni.js");
 const { apriNuovoProgetto } = await import("./nuovoui.js");
 const { apriRinomina } = await import("./rinominaui.js");
-const { apriNuovo, Nuovo } = await import("./menu.js");
+const { apriNuovo, Nuovo, apriMenu, Azioni } = await import("./menu.js");
 const { apriCambio, Cambio } = await import("./cambio.js");
 const { apriNomeReparto, NomeReparto } = await import("./repartomenu.js");
 const tre = {
@@ -33898,12 +33903,17 @@ const tre = {
   reparto: ["nome-reparto", () => apriNomeReparto({ id: "campo", titolo: "Campo" }), () => new NomeReparto(), (d) => d.input, "Campo alto", { id: "campo", titolo: "Campo" }],
   repartonuovo: ["nome-reparto", () => apriNomeReparto(), () => new NomeReparto(), (d) => d.input, "Officina", { id: null, titolo: "" }],
 };
+// il menu Altro di un todo (#8105): in fondo la voce che apre il campo
+const ramo = { id: 7, titolo: "Potare", chi: "tu", stato: "da fare", quando: "oggi", scadenza: "2027-01-10", centro: true, slug: "orto" };
+for (const [voce, testo] of [["nota", "I rami bassi"], ["scarta", "Il melo non c'è più"], ["ferma", "Le cesoie nuove"], ["titolo", "Potare i meli"], ["scadenza", "12/1/2027"]])
+  tre[`menu-${voce}`] = ["azioni", () => apriMenu(ramo, "orto"), () => new Azioni(), (d) => d.input, testo, { progetto: "orto", todo: ramo }, `m-${voce}`];
 const scritto = async (k, testo = tre[k][4]) => {
-  const [, apri, crea, campo, , con] = tre[k];
+  const [, apri, crea, campo, , con, voce] = tre[k];
   modale = null; apri();
   chiusi = 0; fermati = 0; G.f.props = () => ({ overlay: 1, ...(con ?? { chiave: "orto", titolo: "Orto" }) });
   const d = nasce(crea()); await passa(400);
-  if (testo) { campo(d).v = testo; campo(d).h.change({}, cx); }
+  if (voce) { trovaId(d.render(cx), voce).__x.su.on_click({}, cx); await passa(100); }
+  if (testo) { campo(d).v = testo; campo(d).h.change?.({}, cx); }
   return d;
 };
 const dice = (d, id) => testi(trovaId(d.render(cx), id)).find((x) => x.includes("un clic fuori chiude")) ?? null;
@@ -33916,7 +33926,7 @@ for (const k of Object.keys(tre)) {
   d = await scritto(k);
   const misto = [esc(d, id), fuori(d, {}, id)];
   d = await scritto(k);
-  const prima = esc(d, id); tre[k][3](d).h.change({}, cx);   // una battuta ricomincia il conto
+  const prima = esc(d, id); tre[k][3](d).h.change?.({}, cx);   // una battuta ricomincia il conto
   out[`fuori-${k}`] = [vuoto, pieno, misto, [prima, dice(d, id), esc(d, id)]];
 }
 // "Nasce su" sta sopra Nuova richiesta: un clic lì non è un clic fuori. Chiuso il selettore torna a contare; se apre il dialogo
@@ -33925,7 +33935,7 @@ const sopra = async (come) => {
   d = await scritto("compito");
   apriSceltaMacchina();
   const s = new SceltaMacchina(); s.init({}, cx);
-  modale = true;
+  modale = true; popup = false;
   const passi = [fuori(d, {}, "compito"), dice(d, "compito")];
   if (come) s.aggiungi();
   await s.close?.(cx); chiusi = 0;
@@ -33969,6 +33979,12 @@ def hz742(repo: Path, casa: Path) -> str | None:
         dice = f"Un altro Esc o un clic fuori chiude senza {fine}."
         attesi[f"fuori-{k}"] = ([[0, 1], [None, 0, None, 0, dice, 0, 1, 0], [0, 1], [0, None, 0]],
                                 f"{nome}: Esc o un clic fuori butta via il testo scritto, non avvisa, conta un doppio clic o il tasto destro, o a campo vuoto non chiude")
+    # un menu senza niente di scritto lo chiude Herdr, anche col tasto destro; col testo scritto il tasto destro non fa niente
+    for k, fine in (("nota", "aggiungere la nota"), ("scarta", "scartare il todo"), ("ferma", "fermare il todo"), ("titolo", "rinominare"),
+                    ("scadenza", "cambiare la scadenza")):
+        dice = f"Un altro Esc o un clic fuori chiude senza {fine}."
+        attesi[f"fuori-menu-{k}"] = ([[1, 2], [None, 0, None, 0, dice, 0, 1, 4], [0, 1], [0, None, 0]],
+                                     f"menu Altro, {k}: Esc o un clic butta via il testo scritto, non avvisa, o senza testo il menu non si chiude")
     return "; ".join(f"{testo}: {d[k]}" for k, (atteso, testo) in attesi.items() if d[k] != atteso) or None
 
 
@@ -34815,9 +34831,14 @@ VELENI = [
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'if (cambiato && !this.esci && !this.corso)', 'if (false)'),
     ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'el.key_context(CONTESTO_CAMPO).on_action', 'el.on_action'),
     ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'if (scritto() && !d.esci)', 'if (false)'),
-    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '{ if (clicFuori(e)) annulla(cx); });', '{ annulla(cx); });'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '    if (clicFuori(e)) annulla(cx);\n', '    annulla(cx);\n'),
     ('HZ742', 'shared/volta/mods/arturo/menu.js', 'kind: "dialog", width: 520, modal: true });', 'kind: "dialog", width: 520 });'),
-    ('HZ742', 'shared/volta/mods/arturo/menu.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', '    this.handle = cx.focus_handle();\n    cx.bind_keys(TASTI_CAMPO);\n', '    this.handle = cx.focus_handle();\n'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', '    cx.bind_keys(TASTI_CAMPO);   // Esc', '    // Esc'),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', 'this.input.on("change", (_e, cx) => { this.esci = false; cx.notify(); });', ''),
+    ('HZ742', 'shared/volta/mods/arturo/menu.js', ' !== (this.scelta.chiede.valore ?? "")', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '    if (menu) { if (!scritto()) return; cx.stop_propagation(); }\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'if (!scritto()) return; cx.stop_propagation();', 'cx.stop_propagation();'),
     ('HZ742', 'shared/volta/mods/arturo/menu.js', 'this.gemello = null; this.esci = false; cx.notify();', 'this.gemello = null; cx.notify();'),
     ('HZ742', 'shared/volta/mods/arturo/cambio.js', 'width: 480, modal: true });', 'width: 480 });'),
     ('HZ742', 'shared/volta/mods/arturo/cambio.js', '    cx.bind_keys(TASTI_CAMPO);\n', ''),
@@ -34955,7 +34976,7 @@ VELENI = [
     ('HZ345', 'shared/volta/mods/arturo/menusessione.js', 'voci: this.voci, at: this.at,', 'voci: [], at: this.at,'),
     ('HZ345', 'shared/volta/mods/arturo/sposta.js', '    const attive = no ? [] : voci;', '    const attive = voci;'),
     ('HZ345', 'shared/volta/mods/arturo/sposta.js', 'macchine.filter(({ m, c }) => c.n > 0 && !m.giu).map', 'macchine.map'),
-    ('HZ345', 'shared/volta/mods/arturo/menu.js', '        if (this.scelta && e.key !== "escape") return;\n', ''),
+    ('HZ345', 'shared/volta/mods/arturo/menu.js', '        if (this.scelta) return;\n', ''),
     ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'dal + dormiti, Date.now(), nomeMacchina(macchina)', 'dal, Date.now(), nomeMacchina(macchina)'),
     ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'let dormiti = Number(v.dormiti) || 0,', 'let dormiti = 0,'),
     ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '    elif mod and not mod.get("vuoto"):\n', '    elif False:\n'),

@@ -3512,6 +3512,10 @@ def gestione_rami(b: Banco, n: dict) -> None:
     b.clic("rm-riapri-%d" % rete)
     vero(stato="da fare")
     b.non_c_e("rami-chiusi")
+    menu("m-nota")   # il testo scritto nel menu non si perde al primo Esc o clic fuori (#8105)
+    avvisa_prima(b, "S27", "azioni", "azioni-esci", "I rami bassi")
+    if any("rami bassi" in " ".join(a) for a in b.arturo("todo", "nota")):
+        raise Errore("S27: Esc ha aggiunto la nota")
     menu("m-titolo")
     scrivi("Comprare la rete verde")
     vero(titolo="Comprare la rete verde")
@@ -3830,6 +3834,8 @@ VELENI = (
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
     ("s22", "repartomenu.js", "    cx.bind_keys(TASTI_CAMPO);\n", "", "il primo Esc chiude nome-reparto"),
     ("s23", "menu.js", "width: 520, modal: true });", "width: 520 });", "un clic fuori chiude nuovo"),
+    ("s27", "comuni.js", "cx.stop_propagation(); }\n    if (clicFuori(e))", "}\n    if (clicFuori(e))", "un clic fuori chiude azioni"),
+    ("s27", "menu.js", "    cx.bind_keys(TASTI_CAMPO);   // Esc\n", "", "il primo Esc chiude azioni"),
     # i tasti legati da Aggiungi un todo valgono per tutta la finestra: toglierli dal solo cambio.js qui non si vede (HZ742 sì)
     ("s23", "cambio.js", "width: 480, modal: true });", "width: 480 });", "un clic fuori chiude cambio"),
     ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
