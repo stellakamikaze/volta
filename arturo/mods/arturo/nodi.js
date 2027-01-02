@@ -9,9 +9,10 @@ import { theme, shared, setShared, notify } from "herdr";
 import { gesto, scala } from "./comuni.js";
 import { annota } from "./registro.js";
 import { dataBreve } from "./linee-logica.js";
-import { CORPO, CORPO_REPARTO, DETTAGLIO, DETTAGLIO_STRETTO, GRADI, LARGO_TRE, accanto, accesi, conferme, dettaglio, firma, giorni, inquadra, nodiDi, posa, repartiDi, sintesi, trovati } from "./nodi-logica.js";
+import { CORPO, CORPO_REPARTO, DETTAGLIO, DETTAGLIO_STRETTO, GRADI, LARGO_TRE, accanto, accesi, comandi, conferme, dettaglio, firma, giorni, inquadra, nodiDi, posa, righeDi, sintesi, trovati, vista } from "./nodi-logica.js";
 import { apriMenuCentro } from "./menusessione.js";
-import { tappaCentro } from "./operazioni.js";
+import { FILTRI, comandiUi, filtri, pastiglia } from "./nodifiltri.js";
+import { tappaCentro, temaCentro } from "./operazioni.js";
 import { usoLinee } from "./linee.js";
 import { PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 
@@ -24,6 +25,8 @@ const LEGENDA_SOPRA = 1100, LEGENDA_INTERA = 760;
 // Dopo quanti ms di conti la posa cede il turno a Volta.
 const CEDE_MS = 30;
 const ARCHIVO = "Arturo Archivo";
+// La riga dei temi nel dettaglio: il titolo accanto alle pastiglie, e quanto è alta ogni riga.
+const TEMA_TITOLO = 46, TEMA_RIGA = PULSANTE.fitto + SPAZIO.s;
 
 // Quattro curve e non arc_to, che schiaccia i cerchi piccoli (2/1/2027, finestra di prova). 0,5523: il braccio di un quarto di cerchio.
 const cerchio = (b, x, y, r) => { const c = r * 0.5523; return b.move_to(x - r, y).cubic_bezier_to(x, y - r, x - r, y - c, x - c, y - r).cubic_bezier_to(x + r, y, x + c, y - r, x + r, y - c)
@@ -39,7 +42,10 @@ export class Nodi {
     this.filtroVisto = "";    // la ricerca di quando è stato scelto: se cambia, la mappa torna intera
     this.mosso = false;       // il cursore si vede, dopo una freccia
     this.tappe = new Map();   // le tappe appena dette, per chiave: { n, scritta }. Valgono finché i dati riletti non le portano
+    this.temi = new Map();    // i temi appena detti, come le tappe
     this.letti = {};          // i nodi dell'ultimo centro letto
+    this.vista = {};          // quelli che passano i filtri, con le file dei gruppi
+    this.aperti = false;      // i filtri aperti, su una finestra stretta
     this.scorri = ScrollHandle.new();
   }
 
@@ -48,18 +54,32 @@ export class Nodi {
   // I dati della vista, con le tappe che la persona ha appena toccato.
   centro() { return this.leggi().centro; }
 
-  nodi() { return this.leggi().nodi; }
+  // Ogni progetto e sottoprogetto, e quelli che i filtri lasciano: la mappa, le frecce e la ricerca girano su questi.
+  tutti() { return this.leggi().nodi; }
+
+  nodi() { return this.filtrati().nodi; }
+
+  filtrati() {
+    const letti = this.leggi(), f = filtri(), segno = JSON.stringify(f);
+    if (this.vista.letti !== letti || this.vista.segno !== segno) this.vista = { letti, segno, ...vista(letti.centro, letti.nodi, f) };
+    return this.vista;
+  }
+
+  // Le scelte appena toccate, in una riga: finché i dati riletti non le portano valgono sopra di loro.
+  dette() { return [this.tappe, this.temi].map((m) => [...m].map(([k, x]) => `${k}=${x.n}`).join()).join("|"); }
 
   leggi() {
-    const da = this.linee.centro, dette = [...this.tappe].map(([k, x]) => `${k}=${x.n}`).join();
+    const da = this.linee.centro, dette = this.dette();
     if (this.letti.da === da && this.letti.dette === dette) return this.letti;
-    const centro = !dette ? da : { ...da, progetti: da.progetti.map((p) => (this.tappe.has(p.k) && p.avanza ? { ...p, avanza: { ...p.avanza, t: this.tappe.get(p.k).n, confermata: true } } : p)) };
+    const tema = (p) => (this.temi.has(p.k) ? { ...p, tema: this.temi.get(p.k).n } : p);
+    const tappa = (p) => (this.tappe.has(p.k) && p.avanza ? { ...p, avanza: { ...p.avanza, t: this.tappe.get(p.k).n, confermata: true } } : p);
+    const centro = dette === "|" ? da : { ...da, progetti: da.progetti.map((p) => ({ ...tema(tappa(p)), sotto: p.sotto.map(tema) })) };
     this.letti = { da, dette, centro, nodi: nodiDi(centro) };
     return this.letti;
   }
 
-  // Cosa cambia la posa: la misura della mappa e i dati riletti. Lo guarda casa.js a ogni disegno.
-  segno() { return this.attiva() ? `|${shared(MISURA) ?? ""}|${this.linee.letture}` : ""; }
+  // Cosa cambia la posa: la misura della mappa, i dati riletti, i filtri e i temi toccati. Lo guarda casa.js a ogni disegno.
+  segno() { return this.attiva() ? `|${shared(MISURA) ?? ""}|${this.linee.letture}|${JSON.stringify(filtri())}|${this.dette()}` : ""; }
 
   misura() { return String(shared(MISURA) ?? "0x0").split("x").map(Number); }
 
@@ -67,12 +87,12 @@ export class Nodi {
   segui(cx) {
     const [W, H] = this.misura();
     if (!this.attiva() || !this.linee.centro || W < 1 || H < 1) return;
-    const nodi = this.nodi(), reparti = repartiDi(this.centro()), f = `${firma(nodi, W, H)}|${JSON.stringify(reparti)}`;
+    const { nodi, file } = this.filtrati(), f = `${firma(nodi, W, H)}|${JSON.stringify(file)}`;
     if (f === (this.corre ?? this.mappa?.firma)) return;
     this.corre = f;
     cx.spawn(async (cx) => {
       try {
-        const giri = posa(nodi, reparti, W, H);
+        const giri = posa(nodi, file, W, H);
         let da = Date.now(), r = giri.next();
         while (!r.done) {
           if (Date.now() - da > CEDE_MS) { await cx.sleep(0); da = Date.now(); }
@@ -86,7 +106,7 @@ export class Nodi {
     });
   }
 
-  riletto() { for (const [k, x] of this.tappe) if (x.scritta) this.tappe.delete(k); }
+  riletto() { for (const m of [this.tappe, this.temi]) for (const [k, x] of m) if (x.scritta) m.delete(k); }
 
   // I progetti della vista per la ricerca: le frecce girano fra questi, e il cursore di casa.js è un posto qui dentro.
   elenco(filtro) { return this.linee.centro ? (trovati(this.nodi(), filtro) ?? this.nodi()).map((z) => z.p) : []; }
@@ -95,6 +115,17 @@ export class Nodi {
   vicino() { return this.scelto !== null && this.filtroVisto === this.linee.casa.filtro && this.nodi().some((z) => z.k === this.scelto) ? this.scelto : null; }
 
   intera() { this.scelto = null; this.mosso = false; }
+
+  // Un filtro toccato: la mappa torna intera dall'inizio, e la tastiera al campo.
+  filtra(piu, cx) {
+    usoLinee("filtri");
+    setShared(FILTRI, { ...filtri(), ...piu });
+    this.intera();
+    this.linee.casa.at = 0;
+    this.scorri.scroll_to_item(0);
+    this.linee.casa.input.focus();
+    cx.notify();
+  }
 
   avvicina(k) {
     const casa = this.linee.casa, at = this.elenco(casa.filtro).findIndex((p) => p.k === k);
@@ -143,18 +174,22 @@ export class Nodi {
     if (i >= 0) this.scorri.scroll_to_item(i + 1);
   }
 
-  // La tappa giusta di un progetto, confermata o corretta: si vede subito, e torna com'era se non si salva.
-  tappa(k, n, cx) {
-    usoLinee("tappa");
+  // La tappa giusta di un progetto, confermata o corretta, e il suo tema.
+  tappa(k, n, cx) { usoLinee("tappa"); this.scrivi(this.tappe, k, n, tappaCentro, "La tappa non è cambiata", cx); }
+
+  tema(k, n, cx) { usoLinee("tema"); this.scrivi(this.temi, k, n, temaCentro, "Il tema non è cambiato", cx); }
+
+  // Una scelta toccata nel dettaglio: si vede subito, e torna com'era se non si salva.
+  scrivi(dette, k, n, salva, titolo, cx) {
     const detta = { n, scritta: false };
-    this.tappe.set(k, detta);
+    dette.set(k, detta);
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await tappaCentro(k, n);
+      const r = await salva(k, n);
       detta.scritta = true;
       if (r.ok) return this.linee.rifai(cx, true);
-      if (this.tappe.get(k) === detta) this.tappe.delete(k);
-      notify({ title: "La tappa non è cambiata", body: r.testo, level: "warning" });
+      if (dette.get(k) === detta) dette.delete(k);
+      notify({ title: titolo, body: r.testo, level: "warning" });
       cx.notify();
     });
   }
@@ -204,7 +239,7 @@ export class Nodi {
 
   // Il dettaglio sta sopra la mappa, in basso: se le togliesse spazio la posa si rifarebbe a ogni clic.
   carta(t, centro, z, W, alto) {
-    const d = dettaglio(centro, z), tre = W >= LARGO_TRE, tinte = { muted: t.muted, blocked: t.blocked };
+    const d = dettaglio(centro, z), tre = W >= LARGO_TRE, nomi = this.nomiTemi(), tinte = { muted: t.muted, blocked: t.blocked };
     const titolo = (testo) => div().text_size(TESTO.etichetta).text_color(t.muted).child(testo);
     const riga = (r) => (r.tinta === "titolo" ? titolo(r.testo) : div().whitespace_normal().text_size(r.tinta === "muted" ? TESTO.etichetta : TESTO.corpo).text_color(tinte[r.tinta] ?? t.foreground).child(r.testo));
     const colonna = (...figli) => v_flex().gap(SPAZIO.s).when(tre, (el) => el.flex_1().min_w(0)).children(figli.flat().filter(Boolean));
@@ -215,6 +250,9 @@ export class Nodi {
         .on_click((_e, cx) => this.tappa(z.k, n, cx)).child(nome);
     })).child(d.tappa.confermata ? div().px(SPAZIO.s).text_size(TESTO.etichetta).text_color(t.muted).child("Confermata")
       : gesto(t, "nodi-giusta", "È giusta", (_e, cx) => this.tappa(z.k, d.tappa.t, cx), t.accent));
+    // su una finestra stretta la riga dei temi scorre con le colonne
+    const temi = nomi.length > 0 && h_flex().id("nodi-tema").flex_none().items_start().child(h_flex().flex_none().w(TEMA_TITOLO).h(PULSANTE.fitto).items_center().child(titolo("Tema")))
+      .child(h_flex().flex_1().min_w(0).flex_wrap().gap(SPAZIO.s).children(nomi.map((nome, i) => pastiglia(t, `nodi-s-${i}`, { nome, accesa: nome === z.p.tema }, (_e, cx) => { if (nome !== z.p.tema) this.tema(z.k, nome, cx); }))));
     const bottone = (id, testo, azione) => gesto(t, id, testo, azione).border_1().border_color(t.border);
     return v_flex().id("nodi-dettaglio").absolute().left(0).right(0).bottom(0).h(alto).px(SPAZIO.xl).pt(SPAZIO.l).pb(SPAZIO.m).gap(SPAZIO.m).bg(t.popover).rounded(RAGGIO.riquadro).border_1().border_color(t.border)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
@@ -226,13 +264,23 @@ export class Nodi {
       .child(div().id("nodi-colonne").flex().when(tre, (el) => el.flex_row().gap(SPAZIO.xxl)).when(!tre, (el) => el.flex_col().gap(SPAZIO.m)).flex_1().min_h(0).overflow_y_scroll()
         .child(colonna(d.righe.map(riga)))
         .child(colonna(titolo(d.mezzo.titolo), passi, d.mezzo.righe.map(riga)).when(tre, (el) => el.flex_grow(1.5)))
-        .child(colonna(titolo(d.fine.titolo), d.fine.righe.map(riga))));
+        .child(colonna(titolo(d.fine.titolo), d.fine.righe.map(riga)))
+        .when(temi && !tre, (el) => el.child(temi)))
+      .when(temi && tre, (el) => el.child(temi));
+  }
+
+  nomiTemi() { return (this.centro().temi ?? []).flat(); }
+
+  // Quanto è alto il dettaglio: su tre colonne la riga dei temi si aggiunge sotto.
+  altoCarta(W, H) {
+    const nomi = this.nomiTemi(), temi = nomi.length ? SPAZIO.m + TEMA_RIGA * righeDi(nomi, W - 2 * SPAZIO.xl - TEMA_TITOLO) : 0;
+    return Math.min(W >= LARGO_TRE ? DETTAGLIO + temi : DETTAGLIO_STRETTO, Math.round(H * 0.6));
   }
 
   // La mappa dentro una finestra W × H: intera scorre, da vicino sta ferma e sotto ha il dettaglio.
   piano(t, filtro, at, W, H) {
     const centro = this.centro(), nodi = this.nodi(), m = this.mappa, k = this.vicino(), vivi = accesi(nodi, centro.legami ?? [], k, filtro);
-    const alto = k ? Math.min(W >= LARGO_TRE ? DETTAGLIO : DETTAGLIO_STRETTO, Math.round(H * 0.6)) : 0;
+    const alto = k ? this.altoCarta(W, H) : 0;
     const [s, dx, dy] = k ? inquadra(m, nodi, k, W, H - alto) : [1, 0, 0], rs = Math.sqrt(s), alta = k ? H : m.H, oggi = centro.oggi;
     const punti = new Map(nodi.map((z) => [z.k, m.posti.get(z.k), z]).filter((x) => x[1]).map(([c, q, z]) => [c, { x: q.x * s + dx, y: q.y * s + dy, r: z.r * rs, testo: q.testo }]));
     const px = (z) => punti.get(z.k);
@@ -249,18 +297,22 @@ export class Nodi {
       .on_click((_e, cx) => { if (this.scelto === null) return; this.intera(); cx.notify(); })
       .child(fondo)
       .children(posati.filter(dentro).map((z) => this.nodo(t, z, px(z), { spento: Boolean(vivi) && !vivi.has(z.k), cursore: z.k === cursore, scelto: z.k === k, oggi }))),
-    ...(k ? [this.carta(t, centro, nodi.find((z) => z.k === k), W, alto)] : [])];
+    ...(k ? [this.carta(t, centro, this.tutti().find((z) => z.k === k), W, alto)] : [])];
   }
 
   corpo(filtro, at, largo) {
-    const t = theme(), nodi = this.nodi(), [W, H] = this.misura(), [mossi, aspetta] = sintesi(nodi), tappe = conferme(this.centro()), { letto } = this.linee.centro;
-    const niente = filtro.trim() && !this.elenco(filtro).length;
+    const t = theme(), tutti = this.tutti(), [W, H] = this.misura(), [mossi, aspetta] = sintesi(tutti), c = comandi(this.centro(), tutti, filtri()), vuota = !this.nodi().length, tappe = conferme(this.centro()), { letto } = this.linee.centro;
+    const niente = filtro.trim() && !this.elenco(filtro).length, nascosti = niente && c.filtrata && trovati(tutti, filtro).length > 0;
+    const togli = (id) => gesto(t, id, "Togli i filtri", (_e, cx) => this.filtra({ mostra: "tutti", temi: [] }, cx), t.accent);
     return v_flex().id("nodi").flex_1().min_h(0)
       .child(h_flex().id("nodi-sintesi").flex_none().flex_wrap().px(SPAZIO.xxl).pb(SPAZIO.s).gap(SPAZIO.s + 1).text_size(TESTO.corpo)
-        .child(div().font_semibold().text_color(t.foreground).child(niente ? "Nessun progetto si chiama così." : mossi)).child(div().text_color(t.muted).child(niente ? "Prova con meno lettere." : aspetta)))
+        .child(div().font_semibold().text_color(t.foreground).child(nascosti ? "C'è, ma i filtri lo nascondono." : niente ? "Nessun progetto si chiama così." : mossi))
+        .child(nascosti ? togli("nodi-togli") : div().text_color(t.muted).child(niente ? "Prova con meno lettere." : aspetta)))
+      .child(comandiUi(t, c, largo, (piu, cx) => this.filtra(piu, cx), this.aperti, (cx) => { this.aperti = !this.aperti; cx.notify(); }))
       .child(div().id("nodi-mappa").relative().flex_1().min_h(0).mx(SPAZIO.l).overflow_hidden()
         .on_size_change((m) => { const s = `${Math.floor(m.width / scala())}x${Math.floor(m.height / scala())}`; if (shared(MISURA) !== s) setShared(MISURA, s); })
-        .children(this.mappa && W > 0 ? this.piano(t, filtro, at, W, H) : [div().px(SPAZIO.l).py(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child("Dispongo la mappa…")]))
+        .children(vuota ? [h_flex().id("nodi-vuota").px(SPAZIO.l).py(SPAZIO.m).gap(SPAZIO.m).items_center().text_size(TESTO.corpo).text_color(t.muted).child("Nessun progetto con questi filtri.").child(togli("nodi-azzera"))]
+          : this.mappa && W > 0 ? this.piano(t, filtro, at, W, H) : [div().px(SPAZIO.l).py(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child("Dispongo la mappa…")]))
       .child(h_flex().id("nodi-piede").flex_none().px(SPAZIO.xxl).py(SPAZIO.s).gap(SPAZIO.l).items_center()
         .child(div().id("nodi-letto").flex_1().min_w(0).truncate().text_size(TESTO.nota).text_color(t.dim).child(`${tappe ? `${tappe} · ` : ""}dati del ${dataBreve(letto)}, ${letto.slice(-5)}`))
         .child(this.legenda(t, largo, true)));

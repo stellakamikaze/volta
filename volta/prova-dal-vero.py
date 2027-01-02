@@ -3403,6 +3403,9 @@ if sys.argv[1:2] == ["--nome"]:
     next(p for p in d["progetti"] if p["k"] == sys.argv[2])["nome"] = sys.argv[3]
 if sys.argv[1:2] == ["--tappa"]:
     next(p for p in d["progetti"] if p["k"] == sys.argv[2])["avanza"].update(t=int(sys.argv[3]), confermata=True)
+if sys.argv[1:2] == ["--tema"]:
+    nodi = {p["k"]: p for p in d["progetti"]} | {p["k"] + "/" + q["slug"]: q for p in d["progetti"] for q in p["sotto"]}
+    nodi[sys.argv[2]]["tema"] = sys.argv[3]
 chi, stato = {"io": "claude"}, {"fermo": "Bloccato", "in corso": "In corso"}
 for p in d["progetti"]:
     for q in [p, *p["sotto"]]:
@@ -3627,6 +3630,7 @@ def scenario_rami(b: Banco) -> None:
 
 # I reparti della mappa inventata di S28, con quanti progetti ha ciascuno: 51 con i due di semina_centro, e 27 sottoprogetti.
 MAPPA = (("Campi", 17), ("Mare", 3), ("Officina", 11), ("Vita e progetti personali", 6), ("Strumenti", 12))
+TEMI = ("Orti e frutta", "Barche e mare", "Scritti e archivi", "Feste, suoni e luci", "Macchine e attrezzi", "Muri e recinti", "Gare, conti e carte", "Casa e famiglia")
 PAROLE = ("Festa dei lampioni", "Vasi", "Mercato di Montefosco", "La siepe bassa", "Semina", "Casa in collina", "Archivio delle stelle", "Molo", "Il muro al vento", "Orologi")
 
 
@@ -3639,17 +3643,18 @@ def semina_mappa(b: Banco) -> None:
     giorno = lambda n: (datetime.date(2027, 1, 1) - datetime.timedelta(days=n)).isoformat()
     tappa = lambda t, chi, fa, **piu: {"t": t, "tappa": "", "traguardo": "i meli danno i primi frutti e il recinto regge l'inverno", "manca": "Comprare la rete e chiudere il lato nord", "passo": [giorno(fa), "piantata la prima fila"],
                                        "chi": chi, "fine": "2027-05-31", "ipotesi": True, "quando": None, "nota": None, "confermata": False, **piu}
-    d["progetti"][0].update(gruppo="Campi", avanza=tappa(2, "tu", 54))
-    d["progetti"][1].update(gruppo="Mare", avanza=tappa(4, "claude", 3, confermata=True))
+    d["progetti"][0].update(gruppo="Campi", tema=TEMI[0], avanza=tappa(2, "tu", 54))
+    d["progetti"][0]["sotto"][0]["tema"] = TEMI[0]
+    d["progetti"][1].update(gruppo="Mare", tema=TEMI[1], avanza=tappa(4, "claude", 3, confermata=True))
     for i, (gruppo, quanti) in enumerate(MAPPA):
         for j in range(quanti):
             k = "%s-%d" % (gruppo.split()[0].lower(), j)
             figli = 13 if (i, j) == (3, 0) else 2 if i == 4 and j < 6 else 1 if i == 0 and j == 0 else 0
             sotto = [{"slug": "%s-%d" % (k, n), "nome": "%s %d" % (PAROLE[(j + n * 3) % 10], n + 1), "aperti": n, "tuoi": 0, "scaduti": int(n == 5), "chiusi": sett(n * 3, n), "nati": sett(),
-                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1)} for n in range(figli)]
+                      "ultimo": giorno((n * 17) % 90), "sess_sett": sett(1), "tema": TEMI[(i * 2 + j + n // 4) % 8]} for n in range(figli)]
             d["progetti"].append({**d["progetti"][1], "k": k, "slug": k, "rinomina": None, "nome": "%s %d" % (PAROLE[(i * 3 + j) % 10], j + 1), "riga": "si va avanti", "chiusi": sett((j * 41) % 120, j * 7), "tappe": [], "risultato": None,
-                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
-    d.update(reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
+                                  "ultimo": giorno((i + j * 13) % 110), "gruppo": gruppo, "tema": TEMI[(i * 2 + j) % 8], "scaduti": int(j % 7 == 3) + sum(q["scaduti"] for q in sotto), "avanza": tappa(1 + j % 5, "tu" if j % 4 == 1 else "claude", (j * 19) % 100) if i < 2 else None, "sotto": sotto})
+    d.update(temi=[list(TEMI[:4]), list(TEMI[4:])], reparti=[["Campi", "Mare", "Officina"], ["Vita e progetti personali", "Strumenti"]], legami=[[CENTRO, "porto-ombra"], [CENTRO, "officina-2"]],
              nomi_tappe=[["Idea", "si sa che cosa fare"], ["Accordo", "tutti hanno detto sì"], ["Lavoro", "gli alberi sono piantati"], ["Uscita", "la gente entra"], ["Chiusura", "non resta niente da fare"]])
     if (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])) != (51, 27):
         raise Errore("S28: la mappa inventata ha %d progetti e %d sottoprogetti" % (len(d["progetti"]), sum(len(p["sotto"]) for p in d["progetti"])))
@@ -3670,7 +3675,8 @@ def mappa_pulita(b: Banco) -> None:
 
 
 def scenario_nodi(b: Banco) -> None:
-    """S28, la mappa Nodi (#8097): 51 progetti e 27 sottoprogetti inventati senza un nome sopra un altro, nei due temi; un clic
+    """S28, la mappa Nodi (#8097): 51 progetti e 27 sottoprogetti inventati senza un nome sopra un altro, nei due temi di colore; divisa
+    per tema o per tappa, coi filtri insieme (#8102), e il tema corretto dal dettaglio; un clic
     avvicina la famiglia, la tappa si corregge dal dettaglio, Invio apre i Rami ed Esc torna indietro di un passo per volta; frecce,
     ricerca e menu col tasto destro."""
     semina_mappa(b)
@@ -3678,11 +3684,35 @@ def scenario_nodi(b: Banco) -> None:
     dentro = "%s/orto-gufi" % CENTRO
     riavvia(b)
     b.c_e("vgh-%s" % CENTRO, tetto=90)
+    # S23 lascia aperta una lista a destra: la mappa resta stretta e i filtri stanno dietro il loro pulsante (2/1/2027)
+    comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     b.tasto("cmd-t")
     b.c_e("casa-vista-nodi")
     b.clic("casa-vista-nodi")
     mappa_pulita(b)
     b.scatto("mappa")
+    b.clic("nodi-d-tappa")
+    time.sleep(1)
+    mappa_pulita(b)
+    b.scatto("tappe")
+    b.clic("nodi-d-tema")
+    b.clic("nodi-v-te")
+    b.clic("nodi-a-0")
+    b.clic("nodi-a-1")
+    b.aspetta(lambda: 0 < len(b.ids("no-")) < 12, "i soli nodi dei due temi che toccano a te")
+    time.sleep(0.5)
+    b.scatto("filtri")
+    b.clic("nodi-v-tutti")
+    b.clic("nodi-a-tutti")
+    b.aspetta(lambda: len(b.ids("no-")) > 40, "la mappa di nuovo intera")
+    b.clic("no-porto-ombra")
+    b.c_e("nodi-dettaglio", "nodi-tema", "nodi-s-2")
+    b.clic("nodi-s-2")
+    b.aspetta(lambda: json.loads(file.read_text(encoding="utf-8"))["progetti"][1]["tema"] == TEMI[2], "il tema scritto nei dati")
+    b.c_e("nodi-dettaglio")
+    b.scatto("tema-corretto")
+    b.clic("nodi-intera")
+    b.non_c_e("nodi-dettaglio")
     b.clic("no-%s" % CENTRO)
     b.c_e("nodi-dettaglio", "nodi-t-3", "nodi-giusta", "no-%s" % dentro)
     b.scatto("famiglia")
@@ -3720,12 +3750,26 @@ def scenario_nodi(b: Banco) -> None:
     b.non_c_e("menu-progetto")
     riavvia(b, "arturo-carta")
     b.c_e("vgh-%s" % CENTRO, tetto=90)
+    comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     b.tasto("cmd-t")
     mappa_pulita(b)
     b.scatto("mappa-carta")
     b.clic("no-%s" % CENTRO)
     b.c_e("nodi-dettaglio")
     b.scatto("famiglia-carta")
+    b.clic("nodi-intera")
+    # col testo ingrandito la vista è stretta: i filtri stanno dietro un pulsante, che li apre
+    for _ in range(4):
+        comando(b.c, ["do", "app.zoom_in"])
+    b.c_e("nodi-filtri", "nodi-riassunto")
+    b.non_c_e("nodi-dividi")
+    time.sleep(1)
+    b.scatto("stretta")
+    b.clic("nodi-filtri")
+    b.c_e("nodi-dividi", "nodi-temi")
+    time.sleep(1)
+    b.scatto("stretta-aperta")
+    comando(b.c, ["do", "app.zoom_reset"])
     b.clic("casa-vista-tessere")
     b.c_e("casa-doppioni")
 
@@ -3841,6 +3885,7 @@ VELENI = (
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s28", "nodi-logica.js", "+ larghezza(testo) + 6", "+ larghezza(testo) * 0.4 + 6", "S28: nodi sovrapposti"),
+    ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "i soli nodi dei due temi"),
     ("s28", "nodi.js", "{ if (k === null) return false; this.intera(); return true; }", "return false;", "a schermo: nodi-mappa"),
     ("s27", "linee.js", 'if (key === "escape") this.esci(cx);', 'if (key === "escape") return false;', "a schermo: li-due-monti/orto-gufi"),
     ("s27", "linee.js", "    cx.timer.after(0, () => this.casa.input.focus());\n", "", "nothing took the text"),
