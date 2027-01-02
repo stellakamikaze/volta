@@ -10,7 +10,7 @@ export const GRADI = [Infinity, 60, 30, 14, 7];
 // Il corpo dei nomi e quello dei reparti: le larghezze della posa valgono per questi.
 export const CORPO = 12.5, CORPO_REPARTO = 15;
 export const DETTAGLIO = 196, DETTAGLIO_STRETTO = 250, LARGO_TRE = 820;
-const AVVICINA = 1.8, BORDO = 40, NOME_MAX = 200, REPARTO_MIN = 200, CEDE_OGNI = 4, POSTO = 2.6;
+const AVVICINA = 1.8, BORDO = 40, NOME_MAX = 200, REPARTO_MIN = 200, CEDE_OGNI = 4, POSTO = 2.3;
 
 // Larghezza dei caratteri in centesimi del corpo, Atkinson Hyperlegible Next SemiBold: il kit dei mod non misura un testo.
 // Archivo, il carattere dei reparti, è più largo di un ottavo. Un carattere che manca vale quanto i più larghi comuni.
@@ -127,15 +127,16 @@ function* reparto(nodi, nome, [x0, y0, x1, y1]) {
   padri.forEach((z, i) => { const a = i * 2.39996, r = 40 + 22 * Math.sqrt(i); metti(z, centro, centro.x + r * Math.cos(a) * 1.5, centro.y + r * Math.sin(a), 0);
     nodi.filter((f) => f.padre === z.k).forEach((f, j, l) => { const b = (j / l.length) * 2 * Math.PI + a, m = di[z.k]; metti(f, m, m.x + 70 * Math.cos(b), m.y + 60 * Math.sin(b), l.length); }); });
   // due riquadri che si toccano si allontanano per la via più corta, e nessuno esce dal reparto; torna quante coppie si toccavano.
-  // `giu`: solo in alto e in basso, per chi di lato è già contro il bordo e tornerebbe sempre addosso all'altro.
-  const stringi = (giu = false) => {
+  // `via`: "giu" solo in alto e in basso, per chi di lato è già contro il bordo e tornerebbe sempre addosso all'altro;
+  // "lato" solo di lato, per una colonna piena dall'alto in basso che ha posto accanto.
+  const stringi = (via = null) => {
     let n = 0;
     for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
       const p = N[i], q = N[j], ox = Math.min(p.x + p.b, q.x + q.b) - Math.max(p.x - p.a, q.x - q.a) + 6, oy = p.h + q.h + 2 - Math.abs(p.y - q.y);
       if (ox <= 0 || oy <= 0) continue;
       if (ox > 1 && oy > 1) n++;
       const mi = p.fisso ? 0 : 0.5, mj = p.fisso ? 1 : 0.5;
-      if (giu || oy < ox * 0.8 || p.b + p.a + q.b + q.a + 6 > largo) { const s = (p.y < q.y || p.y === q.y ? -1 : 1) * oy; p.y += s * mi; q.y -= s * mj; }
+      if (via === "giu" || (via !== "lato" && oy < ox * 0.8) || p.b + p.a + q.b + q.a + 6 > largo) { const s = (p.y < q.y || p.y === q.y ? -1 : 1) * oy; p.y += s * mi; q.y -= s * mj; }
       else { const s = (p.x + (p.b - p.a) / 2 < q.x + (q.b - q.a) / 2 ? -1 : 1) * ox; p.x += s * mi; q.x -= s * mj; }
     }
     for (const p of N) if (!p.fisso) { p.x = Math.max(x0 + p.a, Math.min(x1 - p.b, p.x)); p.y = Math.max(y0 + p.h, Math.min(y1 - p.h, p.y)); }
@@ -157,8 +158,9 @@ function* reparto(nodi, nome, [x0, y0, x1, y1]) {
     if (g % 4 === 0 || g > GIRI * 0.85) stringi();
     if (g % CEDE_OGNI === 0) yield;
   }
+  const VIE = ["lato", "giu", null];
   let urti = 1;
-  for (let g = 0; g < 600 && urti; g++) { urti = stringi(g > 200); if (g % (CEDE_OGNI * 4) === 0) yield; }
+  for (let g = 0; g < 600 && urti; g++) { urti = stringi(g < 100 ? null : VIE[Math.floor(g / 25) % 3]); if (g % (CEDE_OGNI * 4) === 0) yield; }
   return { centro, nodi: N.slice(1), urti };
 }
 
