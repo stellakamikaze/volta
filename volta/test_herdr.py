@@ -26676,6 +26676,9 @@ def hz363(repo: Path, casa: Path) -> str | None:
     testo = p["nascite"][0][1]
     if not testo.startswith("/goal Piano su 2 todo del progetto orto. I todo sono #1, #3. ") or "\n" in testo or len(testo) > 4000 or "Titolo" in testo:
         return f"il primo messaggio della sessione: {testo}"
+    # 2/1/2027: il testo vietava la rotazione, e due sessioni sono arrivate oltre il 100% del contesto
+    if "Non ruotare" in testo or "lascia compattare" in testo or "CONTEXT WARNING ruota" not in testo or 'il tool ruota ha risposto "Rotazione armata"' not in testo:
+        return f"con /goal la sessione non ruota a contesto pieno: {testo}"
     p = d["cambiato"]
     if "I todo sono #1, #3. " not in p["nascite"][0][1] or p["scelti"] != [2] or "Il piano parte senza 1 todo" not in p["avvisi"]:
         return f"un todo cambiato parte lo stesso, o nessuno lo dice: {p}"
@@ -35362,6 +35365,7 @@ VELENI = [
     ('HZ363', 'shared/volta/mods/arturo/todo.js', '    const p = this.progettoDi(x);\n', '    const p = "orto";\n'),
     ('HZ363', 'shared/volta/mods/arturo/todo.js', 'if (this.pianifico || !gruppi.size) return;', 'return;'),
     ('HZ363', 'shared/volta/mods/arturo/coda-logica.js', 'return `/goal Piano su', 'return `Piano su'),
+    ('HZ363', 'shared/volta/mods/arturo/coda-logica.js', 'Prima condizione: il tool ruota ha risposto', 'Prima condizione: ha risposto'),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', ' - dormitiDa(this.congedo[k], this.sonni);', ';'),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', '    this.battito();\n', ''),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', 'if (this.congedo[kc] && dura(kc) < 2 * tettoDi("congeda")) continue;', 'if (this.congedo[kc]) continue;'),
