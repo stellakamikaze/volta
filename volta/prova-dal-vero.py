@@ -1463,11 +1463,8 @@ def scenario_direttore(b: Banco) -> None:
     b.c_e("todo-titolo")
     b.non_c_e("todo-tutti")
     b.scatto("terminale")
-    # col pannello nascosto a mano il Direttore lo mostra e all'uscita lo rinasconde (pannelloConCoda), anche alla
-    # seconda apertura: fra l'una e l'altra il Direttore non si sveglia (#7299)
-    # Il Direttore guarda il layout una volta al secondo (GIRO_PANNELLO_MS di coda.js): riaperto entro quel secondo non
-    # sa di essere uscito, e il pannello nascosto resta com'è. A mano non capita, qui sì (#7828).
-    time.sleep(1.5)
+    # col pannello nascosto a mano il Direttore lo mostra e all'uscita lo rinasconde (pannelloDavanti), anche alla
+    # seconda apertura, subito dopo la prima (#7828, #8103)
     for azione, chi in (("layout.hide", None), ("arturo.coda", "todo-tutti")):
         rc, out = comando(b.c, ["do", azione, *([] if chi else ['{"id":"pannello"}'])])
         if rc != 0:
@@ -2986,6 +2983,11 @@ def scenario_liste(b: Banco) -> None:
     b.c_e("scheda-perche", "scheda-nota")
     b.clic("scheda-nota")
     b.scrivi("solo per la primavera")
+    # Progetti nasconde il pannello: il commento appena scritto e non mandato resta (#8103)
+    b.tasto("cmd-t")
+    b.non_c_e("scheda-nota")
+    b.tasto("escape")
+    b.c_e("scheda-perche", "scheda-nota")
     b.clic("scheda-a-%s" % LISTE["azioni"][0]["id"])
     b.scatto("commentata")
     b.clic("ling-fare")
@@ -3688,10 +3690,18 @@ def scenario_nodi(b: Banco) -> None:
     dentro = "%s/orto-gufi" % CENTRO
     riavvia(b)
     b.c_e("vgh-%s" % CENTRO, tetto=90)
-    # S23 lascia aperta una lista a destra: la mappa resta stretta e i filtri stanno dietro il loro pulsante (2/1/2027)
-    comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
+    # con Progetti davanti il pannello a destra lascia il posto alla mappa, anche con una lista aperta da S23, e all'uscita torna (#8103)
+    a_destra = lambda: any(b.visibile(i) for i in ("todo-titolo", "ling-fare", "scheda-manda"))
+    b.aspetta(a_destra, "il pannello a destra del terminale")
     b.tasto("cmd-t")
     b.c_e("casa-vista-nodi")
+    b.aspetta(lambda: not a_destra(), "sparire: il pannello a destra di Progetti")
+    b.tasto("escape")
+    b.non_c_e("casa-vista-nodi")
+    b.aspetta(a_destra, "il pannello di nuovo a destra del terminale")
+    b.tasto("cmd-t")
+    b.c_e("casa-vista-nodi")
+    b.aspetta(lambda: not a_destra(), "sparire: il pannello a destra di Progetti")
     b.clic("casa-vista-nodi")
     mappa_pulita(b)
     b.scatto("mappa")
@@ -3752,9 +3762,10 @@ def scenario_nodi(b: Banco) -> None:
     b.c_e("menu-progetto", "mp-titolo")
     b.tasto("escape")
     b.non_c_e("menu-progetto")
+    # la finestra si chiude su Progetti e riapre sul terminale: il pannello torna
     riavvia(b, "arturo-carta")
     b.c_e("vgh-%s" % CENTRO, tetto=90)
-    comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
+    b.aspetta(a_destra, "il pannello a destra dopo la riapertura")
     b.tasto("cmd-t")
     mappa_pulita(b)
     b.scatto("mappa-carta")
@@ -3818,7 +3829,7 @@ VELENI = (
     ("s7", "coda-logica.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
-    ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
+    ("s7", "testata.js", "    this.seguiDavanti(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
@@ -3890,6 +3901,7 @@ VELENI = (
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
+    ("s28", "testata.js", "    this.seguiDavanti(cx);\n", "", "sparire: il pannello a destra"),
     ("s28", "nodi-logica.js", "+ larghezza(testo) + 6", "+ larghezza(testo) * 0.4 + 6", "S28: nodi sovrapposti"),
     ("s28", "nodi.js", "    setShared(FILTRI, { ...filtri(), ...piu });\n", "", "i soli nodi dei due temi"),
     ("s28", "nodi.js", "{ if (k === null) return false; this.intera(); return true; }", "return false;", "a schermo: nodi-mappa"),

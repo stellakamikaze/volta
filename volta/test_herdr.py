@@ -983,7 +983,7 @@ HZ211 la riga di una sessione (step 4 del piano): N scrive alla sessione e M apr
 HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un pulsante forte per riga (Approva
       su un permesso, Rispondi sulla raccomandata, altrimenti Apri), il permesso mostra il comando e il perché
       senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si mostra e torna com'era
-      (pannelloConCoda), niente riga dei tasti, la testata dice Direttore. Senza la CLI di Arturo carica() spegne
+      (pannelloDavanti, HZ749), niente riga dei tasti, la testata dice Direttore. Senza la CLI di Arturo carica() spegne
       inCorso, così all'arrivo di Arturo la barra legge subito todo e progetti.
 HZ213 Cerca doppioni da Arturo (22/11/2026, rifatto il 23/11/2026): il calcolo non gira più nel mod, che Herdr
       ferma senza errore se non cede il turno. cercaDoppioni di dati.js chiama `arturo progetti doppioni --json
@@ -1290,6 +1290,9 @@ HZ747 la mappa Nodi (#8097, 2/1/2027, con node, casa.js, linee.js e nodi.js veri
 HZ748 temi e filtri della mappa Nodi (#8102, 2/1/2027, con node e le parti vere): quattro divisioni, filtri che si combinano e restano alla
      riapertura, sottoprogetto staccato dal suo progetto senza perdere "Dentro", tema corretto dal dettaglio, e 120 combinazioni senza scritte
      sovrapposte. Coi dati di una config senza temi la mappa si divide per tipo.
+HZ749 il pannello Da fare segue chi sta davanti (#8103, 2/1/2027, con node, testata.js, barra.js e schedaui.js veri): nascosto con Progetti,
+     in vista col Direttore, com'era al terminale; una mano della persona nel frattempo vince; da Progetti al Direttore e ritorno, aperti e
+     chiusi in fretta, o dopo una riapertura non resta nello stato sbagliato; una lista che arriva con Progetti davanti aspetta l'uscita.
 HZ745 i Rami di un progetto (#8087, 1/1/2027, con node, casa.js, linee.js e rami.js veri): clic e Invio su una riga li aprono, Esc
       torna sulla stessa riga; destra e sinistra aprono i sottoprogetti nelle Linee; un ramo per sottoprogetto o filone, coi suoi todo.
 HZ743 il nome di un progetto senza titolo (#8085, 1/1/2027, con node): le parole comuni restano minuscole ("Vasi di
@@ -19606,10 +19609,6 @@ console.log(JSON.stringify({
   minima: [m.cartaMinima({ aspetta: "permission prompt" }), m.cartaMinima({ aspetta: "elicitation dialog" })].map((c) => [c.domanda, c.chiedePermesso ?? false]),
   gruppi: m.GRUPPI_ORCHESTRA.map(([k]) => (m.DENTRO_GRUPPO[k] ?? "").split(/[\s,]+/).filter(Boolean).length),
   mostrata: [tt.codaMostrata(lay("coda")), tt.codaMostrata(lay("main")), tt.codaMostrata(null)],
-  pannello: [tt.pannelloConCoda(false, true, false, false), tt.pannelloConCoda(false, true, true, false),
-    tt.pannelloConCoda(true, false, true, true), tt.pannelloConCoda(true, false, false, true), tt.pannelloConCoda(true, false, true, false),
-    tt.pannelloConCoda(true, true, false, true), tt.pannelloConCoda(false, false, false, false),
-    tt.pannelloConCoda(false, true, true, false, false)],
   senzaArturo: [tt.pannelloConArturo(false, false, false), tt.pannelloConArturo(false, true, true), tt.pannelloConArturo(false, true, false),
     tt.pannelloConArturo(true, true, true), tt.pannelloConArturo(true, true, false), tt.pannelloConArturo(true, false, true)],
 }));
@@ -19625,10 +19624,6 @@ def hz212(repo: Path, casa: Path) -> str | None:
                           ("this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte))", "la riga non ha il pulsante forte"),
                           ('.font_family("Atkinson Hyperlegible Mono").text_size(TESTO.etichetta).text_color(t.foreground).child(cmd.testo)', "la carta del permesso non mostra il comando intero"),
                           ("`Arturo non lo approva da solo: ${motivo}.`", "la carta del permesso non dice perché"),
-                          # il layout una volta al secondo (#7035), e solo col Direttore in vista (#7299): HZ410 lo prova
-                          ("cx.timer.after(this.mostrata ? GIRO_PANNELLO_MS : 200, passo);",
-                           "il pannello Da fare non segue il Direttore, o legge il layout a ogni giro"),
-                          ('    if (d.fai) run(d.fai, { id: "pannello" });', "il pannello Da fare non si nasconde"),
                           ("DENTRO_GRUPPO[g.chiave]", "l'intestazione di un gruppo non dice cosa c'è dentro"),
                           ('.child("Direttore")', "la testata non dice Direttore")):
         if pezzo not in coda:
@@ -19671,11 +19666,6 @@ def hz212(repo: Path, casa: Path) -> str | None:
         return f"un gruppo senza descrizione o con più di quattro parole: {d['gruppi']}"
     if d["mostrata"] != [True, False, False]:
         return f"codaMostrata sbaglia: {d['mostrata']}"
-    attesi = [{"fai": None, "mio": False}, {"fai": "layout.show", "mio": True}, {"fai": None, "mio": False},
-              {"fai": "layout.hide", "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": True}, {"fai": None, "mio": False},
-              {"fai": None, "mio": False}]
-    if d["pannello"] != attesi:
-        return f"pannelloConCoda: {d['pannello']} (atteso {attesi})"
     # F5 del piano (#6827): senza la CLI il pannello si nasconde; torna solo quello nascosto da questa regola
     attesi = [{"fai": "layout.hide", "mio": True}, {"fai": None, "mio": True}, {"fai": None, "mio": False},
               {"fai": "layout.show", "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": False}]
@@ -27135,23 +27125,13 @@ G.shared["arturo.casa.progetti"] = ["orto", "melo", "pero"].map((k) => ({ chiave
   let fuochi = 0;
   d.handle = { focus() { fuochi++; } };
   d.scroll = { scroll_to_item() {} };
-  // layout.select arriva dopo il primo disegno: il pannello si mostra lo stesso, al giro dopo
   d.render(cx); await passa(50);
-  attivo = "coda"; await passa(300);
-  out.mostra = [...G.fatti]; G.fatti = [];
-  let l = layout; await passa(10000);
-  out.inVista = layout - l;
-  attivo = "main"; await passa(1100);
-  out.nascondi = [...G.fatti]; G.fatti = [];
+  attivo = "main";
   out.codaNascosta = await minuto();
   d.at = 3; d.scrivo = { gesto: "nota" }; fuochi = 0;
   G.shared["arturo.coda.apri"] = G.ora; attivo = "coda";
   d.render(cx); await passa(50);
-  out.cmdJ = [d.at, d.scrivo, fuochi, ...G.fatti];
-  // un giro fermato a metà da QuickJS non lascia il pannello indietro per sempre
-  G.sveglie = []; await passa(5000); G.fatti = [];
-  d.render(cx); await passa(50); attivo = "main"; await passa(1100);
-  out.ripreso = [...G.fatti];
+  out.cmdJ = [d.at, d.scrivo, fuochi];
 }
 console.log(JSON.stringify(out));
 if (G.guasto) { console.error(G.guasto); process.exit(1); }
@@ -27188,14 +27168,8 @@ def hz410(repo: Path, casa: Path) -> str | None:
         return f"⌘T non riparte dal campo vuoto una volta sola: {d['cmdT']}, {d['ridisegno']}"
     if d["inCorso"] != ["orto", "melo"] or d["lotto"] != ["melo"] or d["rinomina"] != ["melograno"]:
         return f"la selezione non segue il lotto finito o la rinomina: {d['inCorso']}, {d['lotto']}, {d['rinomina']}"
-    if d["mostra"] != [["layout.show", "pannello"]] or d["nascondi"] != [["layout.hide", "pannello"]]:
-        return f"il pannello Da fare non segue il Direttore: {d['mostra']}, {d['nascondi']}"
-    if not 9 <= d["inVista"] <= 11:
-        return f"col Direttore in vista il layout si legge {d['inVista']} volte in dieci secondi, non una al secondo"
-    if d["cmdJ"] != [0, None, 1, ["layout.show", "pannello"]]:
+    if d["cmdJ"] != [0, None, 1]:
         return f"⌘J non riparte dalla prima riga: {d['cmdJ']}"
-    if d["ripreso"] != [["layout.hide", "pannello"]]:
-        return f"un giro interrotto lascia il pannello indietro per sempre: {d['ripreso']}"
     return None
 
 
@@ -34377,6 +34351,76 @@ process.exit(0);
 """
 
 
+PROVA_PANNELLO_DAVANTI = r"""
+import { G, cx, passa } from "./finto.js";
+const { Testata } = await import("./testata.js");
+const { Barra } = await import("./barra.js");
+const { Laterale, chiamaScheda } = await import("./schedaui.js");
+const SID = "aaaa1111-orto";
+let attivo, nascosto, ritardo, letture;
+G.shared["arturo.capacita"] = { arturo: true };
+G.f.layout = () => { letture++; return { id: "r", children: [{ id: "lavoro", active: attivo, children: [{ id: "main" }, { id: "casa" }, { id: "coda" }] }, { id: "pannello", size: { px: 340 }, ...(nascosto ? { hidden: true } : {}) }] }; };
+// Herdr ridisegna la testata quando il layout cambia, e un comando arriva dopo il giro che lo chiede
+const t = new Testata();
+const disegna = () => t.render(cx);
+const cambia = (f) => { f(); disegna(); };
+G.f.run = (cmd, a) => { if (a?.id !== "pannello" || cmd === "layout.resize") return; G.fatti.push(cmd); cx.timer.after(ritardo, () => cambia(() => { nascosto = cmd === "layout.hide"; })); };
+const va = async (dove, ms = 300) => { cambia(() => { attivo = dove; }); await passa(ms); };
+const nuovo = (chiuso = false) => { attivo = "main"; nascosto = chiuso; ritardo = 20; letture = 0; G.fatti = []; G.sveglie = []; G.shared["arturo.pannello.davanti"] = undefined; t.chiesto = 0; t.messo = null; };
+// il pannello dopo ogni passo: "-" nascosto, "P" in vista
+const giro = async (chiuso, passi, ms) => { nuovo(chiuso); let s = ""; for (const p of passi) {
+  if (p === "mano") { cambia(() => { nascosto = !nascosto; }); await passa(300); } else await va(p, ms); s += nascosto ? "-" : "P"; } return s; };
+const out = {};
+out.progetti = await giro(false, ["casa", "main", "casa", "main"]);
+out.chiusoPrima = await giro(true, ["casa", "main"]);
+out.riaperto = await giro(false, ["casa", "mano", "main", "casa", "main"]);
+out.riapertoChiuso = await giro(true, ["casa", "mano", "main"]);
+out.direttore = [await giro(true, ["coda", "main"]), await giro(false, ["coda", "main"]), await giro(false, ["coda", "mano", "main"])];
+out.passaggi = [await giro(false, ["casa", "coda", "main"]), await giro(true, ["casa", "coda", "main"]), await giro(false, ["coda", "casa", "main"]), await giro(true, ["coda", "casa", "main"]),
+  await giro(true, ["coda", "casa", "coda", "casa", "main"])];
+// il comando arriva quando la persona è già andata via
+const fretta = async (chiuso, passi) => { nuovo(chiuso); ritardo = 120; for (const p of passi) await va(p, 30); await passa(600); return nascosto ? "-" : "P"; };
+out.fretta = [await fretta(false, ["casa", "main"]), await fretta(true, ["casa", "main"]), await fretta(false, ["casa", "coda", "main"]), await fretta(true, ["coda", "casa", "main"]), await fretta(true, ["coda", "main"])];
+// la finestra si chiude su Progetti e riapre sul terminale col pannello ancora nascosto
+nuovo(); await va("casa"); attivo = "main"; { const t2 = new Testata(); t2.render(cx); await passa(300); } out.riaperta = nascosto ? "-" : "P";
+// senza la CLI il Direttore non lo mostra
+G.shared["arturo.capacita"] = { arturo: false }; out.senza = await giro(true, ["coda", "main"]); G.shared["arturo.capacita"] = { arturo: true };
+// un giro fermato da QuickJS si rifà al disegno dopo
+nuovo(); cambia(() => { attivo = "casa"; }); G.sveglie = []; await passa(1100); disegna(); await passa(300); out.fermato = nascosto ? "-" : "P";
+// con Progetti davanti e fermo nessuno rilegge il layout
+letture = 0; await passa(60000); out.fermo = letture;
+// la barra non riporta il pannello sopra Progetti quando Arturo arriva
+nuovo(true); attivo = "casa"; { const b = Object.assign(Object.create(Barra.prototype), { senza: false, pannelloMio: true }); b.pannelloArturo(cx); out.barra = [[...G.fatti]]; attivo = "main"; b.pannelloArturo(cx); out.barra.push([...G.fatti]); }
+// una lista nuova: con Progetti davanti aspetta, poi si apre
+const file = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "tieni", nome: "Tieni" }],
+  righe: [{ nome: "uno" }, { nome: "due" }] });
+G.f.readTextFile = async (f) => (String(f).includes(SID) ? file : null);
+G.shared["arturo.volta.davanti"] = { chiave: "k", sessionId: SID };
+nuovo(true); attivo = "casa"; await chiamaScheda(); out.chiama = [[...G.fatti]]; attivo = "main"; await chiamaScheda(); out.chiama.push([...G.fatti]);
+nuovo(); await va("casa"); G.fatti = [];
+const l = new Laterale(); l.init({}, cx); await passa(5000);
+out.lista = [[...G.fatti], l.aperta()];
+await va("main", 5000); out.lista.push(nascosto ? "-" : "P", l.aperta());
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz749(repo: Path, casa: Path) -> str | None:
+    """Il pannello Da fare segue chi sta davanti: Progetti, il Direttore o il terminale (#8103)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_PANNELLO_DAVANTI)
+    if d is None:
+        return motivo
+    attesi = {"progetti": "-P-P", "chiusoPrima": "--", "riaperto": "-PP-P", "riapertoChiuso": "-PP", "direttore": ["P-", "PP", "P--"],
+              "passaggi": ["-PP", "-P-", "P-P", "P--", "P-P--"], "fretta": ["P", "-", "P", "-", "-"], "riaperta": "P", "senza": "--", "fermato": "-", "fermo": 0,
+              "barra": [[], ["layout.show"]], "chiama": [[], ["layout.show"]], "lista": [[], False, "P", True]}
+    for k, atteso in attesi.items():
+        if d[k] != atteso:
+            return f"il pannello Da fare, {k}: {d[k]} (atteso {atteso})"
+    return None
+
+
 def hz748(repo: Path, casa: Path) -> str | None:
     """I temi e i filtri della mappa Nodi: divisioni, filtri insieme, tema corretto dal dettaglio, posa in ogni combinazione (#8102)."""
     d, motivo = con_mod_intero(repo, casa, PROVA_TEMI)
@@ -34399,7 +34443,7 @@ def hz748(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ748": hz748, "HZ747": hz747, "HZ746": hz746, "HZ745": hz745, "HZ744": hz744, "HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ749": hz749, "HZ748": hz748, "HZ747": hz747, "HZ746": hz746, "HZ745": hz745, "HZ744": hz744, "HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -34722,9 +34766,6 @@ VELENI = [
     ("HZ410", "shared/volta/mods/arturo/casa.js", "    this.guarda(cx);\n", ""),
     ("HZ410", "shared/volta/mods/arturo/casa.js", "    cx.timer.after(0, (cx) => this.segui(cx));\n", "    this.segui({ ...cx, notify() {} });\n"),
     ("HZ410", "shared/volta/mods/arturo/casa.js", 'lt?.quando, lt?.stato, rn?.quando]', 'lt?.quando, rn?.quando]'),
-    ("HZ410", "shared/volta/mods/arturo/coda.js", "      if (mio.senza > 2) { this.giro = null; return; }\n", ""),
-    ("HZ410", "shared/volta/mods/arturo/coda.js", "mio.senza > 2", "mio.senza > 0"),
-    ("HZ410", "shared/volta/mods/arturo/coda.js", "    if (this.giro && Date.now() - this.giro.ora < 3 * GIRO_PANNELLO_MS) return;\n", "    if (this.giro) return;\n"),
     ("HZ358", "shared/volta/mods/arturo/aggancio.js", '  return (lettaDa ?? 0) > n.vista ? "rilancia" : "aspetta";\n', '  return "rilancia";\n'),
     ("HZ358", "shared/volta/mods/arturo/aggancio.js", "uscite[uscite.length - 1][1] === id && shellIntatta(schermo);", "uscite[uscite.length - 1][1] === id;"),
     ("HZ358", "shared/volta/mods/arturo/aggancio.js", "/^\\s*Session ([\\w-]+) has exited(?:\\.|\\s+[—–-])/gm", "/^\\s*Session ([\\w-]+) has exited\\./gm"),
@@ -35197,9 +35238,6 @@ VELENI = [
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', 'export const invioApre = (c) => Boolean(c) && c.tipo !== "permesso";', 'export const invioApre = (c) => Boolean(c);'),
     ('HZ212', 'shared/volta/mods/arturo/coda-logica.js', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\\s*\\(F\\d+\\)/g, "").trim();', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).trim();'),
     ('HZ212', 'shared/volta/mods/arturo/coda-logica.js', '  const chiedePermesso = /permission/i.test(String(s?.aspetta ?? ""));', '  const chiedePermesso = false;'),
-    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (!ora && era) return { fai: mio && !nascosto ? "layout.hide" : null, mio: false };', '  if (!ora && era) return { fai: "layout.hide", mio: false };'),
-    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (ora && !era) return nascosto && arturo ? { fai: "layout.show", mio: true } : { fai: null, mio: false };', '  if (ora && !era) return { fai: "layout.show", mio: true };'),
-    ('HZ212', 'shared/volta/mods/arturo/coda.js', '    if (d.fai) run(d.fai, { id: "pannello" });', ''),
     ('HZ212', 'shared/volta/mods/arturo/testata.js', '    const progetto = direttore ? "Direttore" : s ?', '    const progetto = s ?'),
     ("HZ208", "shared/volta/mods/arturo/sessioni.js", 'compito.replace(/^[\\s,;:.·|—–-]+/, "");', 'compito;'),
     ('HZ203', 'shared/volta/mods/arturo/coda-logica.js', '  if (r.vecchia) return "nonrispondono";', ''),
@@ -37402,6 +37440,16 @@ VELENI += [  # dialoghi
 ]
 
 VELENI += [  # python
+    ('HZ749', 'shared/volta/mods/arturo/tessere.js', "const suo = prima ?? nascosto;", "const suo = nascosto;"),
+    ('HZ749', 'shared/volta/mods/arturo/tessere.js', "const va = ora === CASA ? true : ora", "const va = ora"),
+    ('HZ749', 'shared/volta/mods/arturo/tessere.js', "ora === CODA && arturo ? false", "ora === CODA ? false"),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "    this.seguiDavanti(cx);\n", ""),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "this.messo ? this.messo.nascosto : Boolean(p.hidden), conArturo", "Boolean(p.hidden), conArturo"),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "|| Date.now() - (this.chiesto ?? 0) < PANNELLO_MS) return;", "|| this.chiesto) return;"),
+    ('HZ749', 'shared/volta/mods/arturo/testata.js', "    run(fai, { id: \"pannello\" });\n", ""),
+    ('HZ749', 'shared/volta/mods/arturo/barra.js', " || (con && davantiDi(lay) === CASA)) return;", ") return;"),
+    ('HZ749', 'shared/volta/mods/arturo/schedaui.js', "if (!sid || davantiDi(layout()) ||", "if (!sid || codaMostrata(layout()) ||"),
+    ('HZ749', 'shared/volta/mods/arturo/schedaui.js', "if (this.leggo || (!this.piena && coperto(layout()))) return;", "if (this.leggo) return;"),
     ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "if (padre?.gruppo === z.gruppo)", "if (z.padre)"),
     ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "if (!nuove.length || ", "if (true || "),
     ('HZ748', 'shared/volta/mods/arturo/nodi-logica.js', "MOSTRA[mostra].si(z, centro.oggi) && (!temi.length || temi.includes(temaDi(z)))", "(mostra !== \"tutti\" ? MOSTRA[mostra].si(z, centro.oggi) : !temi.length || temi.includes(temaDi(z)))"),

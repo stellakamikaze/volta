@@ -39,21 +39,28 @@ export const senzaCoda = (lay) => Boolean(lay) && !haCoda(lay);
 // Il Direttore è mostrato: lo stack "lavoro" ha "coda" come figlio attivo.
 export const codaMostrata = (lay) => haCoda(lay) && nodo(lay, STACK).active === CODA;
 
-// Col Direttore aperto il pannello Da fare elenca i todo di tutti i progetti (#7699, 20/12/2026; dal 22/11 si
-// nascondeva, perché diceva solo "Apri un progetto a sinistra"). Se era nascosto si mostra, e torna nascosto
-// all'uscita. `era` e `ora`: il Direttore mostrato al giro prima e adesso; `nascosto`: il pannello adesso; `mio`:
-// l'ha mostrato il Direttore; `arturo`: la CLI c'è, e senza il pannello resta nascosto (pannelloConArturo).
-// Torna { fai, mio }: fai è il comando di Herdr da lanciare ("layout.hide" o "layout.show") o null. Un pannello
-// chiuso a mano col Direttore aperto non si tocca.
-export function pannelloConCoda(era, ora, nascosto, mio, arturo = true) {
-  if (ora && !era) return nascosto && arturo ? { fai: "layout.show", mio: true } : { fai: null, mio: false };
-  if (!ora && era) return { fai: mio && !nascosto ? "layout.hide" : null, mio: false };
-  return { fai: null, mio: Boolean(mio) };
+// Chi sta al posto del terminale: CASA (la schermata Progetti), CODA (il Direttore) o null.
+export const davantiDi = (lay) => { const a = nodo(lay, STACK)?.active; return a === CASA || a === CODA ? a : null; };
+
+// Il pannello Da fare segue chi sta davanti. Con Progetti si nasconde, e la schermata prende tutta la larghezza
+// (2/1/2027, #8103). Col Direttore si mostra, perché elenca i todo di tutti i progetti (#7699, 20/12/2026).
+// Tornati al terminale, il pannello è com'era. Una regola sola per i due: con due, passando da uno all'altro ognuno
+// prendeva per scelta della persona ciò che aveva appena fatto l'altro. `stato`: { dove, prima } del giro prima, con
+// `prima` il pannello da rimettere (true: nascosto), o null se non c'è niente da rimettere; `ora`: davantiDi adesso;
+// `nascosto`: il pannello adesso; `arturo`: la CLI c'è, e senza il pannello resta nascosto (pannelloConArturo). Torna
+// { fai, dove, prima }: fai è il comando di Herdr da lanciare o null. Un pannello aperto o chiuso a mano nel frattempo
+// resta come l'ha messo la persona: il pannello ha due stati soli, e chi annulla il comando di Volta lo rimette com'era.
+export function pannelloDavanti(stato, ora, nascosto, arturo = true) {
+  const dove = stato?.dove ?? null, prima = stato?.prima ?? null;
+  if (ora === dove) return { fai: null, dove, prima };
+  const suo = prima ?? nascosto;
+  const va = ora === CASA ? true : ora === CODA && arturo ? false : suo;
+  return { fai: va === nascosto ? null : va ? "layout.hide" : "layout.show", dove: ora, prima: va === suo ? null : suo };
 }
 
 // Il pannello Da fare senza la CLI di Arturo (F5 del piano, #6827): si nasconde, e torna solo se l'aveva
 // nascosto Volta e Arturo è arrivato. `arturo`: la CLI c'è; `nascosto`: il pannello adesso; `mio`: l'ha
-// nascosto questa regola. Torna { fai, mio }, come pannelloConCoda.
+// nascosto questa regola. Torna { fai, mio }: il comando di Herdr da lanciare, o null, e il `mio` del giro dopo.
 export function pannelloConArturo(arturo, nascosto, mio) {
   if (!arturo) return nascosto ? { fai: null, mio: Boolean(mio) } : { fai: "layout.hide", mio: true };
   return { fai: mio && nascosto ? "layout.show" : null, mio: false };

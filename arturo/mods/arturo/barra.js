@@ -7,7 +7,7 @@ import { todo, progetti, cartelle, progettiMemoria, frase, leggiReparti, giorniP
 import { VISTA_GG } from "./reparti.js";
 import { statiQui } from "./terminali.js";
 import { registra, annota } from "./registro.js";
-import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
+import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, davantiDi, nodoLayout } from "./tessere.js";
 import { scopriScheda, terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
@@ -124,8 +124,8 @@ export class Barra {
     const con = conArturo(shared("arturo.capacita"));
     if (con && this.senza) { this.senza = false; this.carica(cx); }
     else if (!con && !this.senza) { this.carica(cx); cx.notify(); }
-    const p = nodoLayout(layout(), "pannello");
-    if (!p) return;
+    const lay = layout(), p = nodoLayout(lay, "pannello");
+    if (!p || (con && davantiDi(lay) === CASA)) return;   // con Progetti davanti resta nascosto: torna all'uscita
     const d = pannelloConArturo(con, Boolean(p.hidden), this.pannelloMio);
     this.pannelloMio = d.mio;
     if (d.fai) run(d.fai, { id: "pannello" });
